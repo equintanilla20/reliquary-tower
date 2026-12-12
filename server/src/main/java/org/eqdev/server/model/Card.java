@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -22,6 +23,9 @@ public class Card {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long cardId;
+
+    @Column(name = "scryfall_id", unique = true)
+    private UUID scryfallId;
 
     @Column(name = "card_name", nullable = false)
     private String cardName;
@@ -120,6 +124,7 @@ public class Card {
 
     // Getters
     public Long getCardId() { return cardId; }
+    public UUID getScryfallId() { return scryfallId; }
     public String getCardName() { return cardName; }
     public String getCardRarity() { return cardRarity; }
     public String getCardType() { return cardType; }
@@ -146,6 +151,7 @@ public class Card {
 
     // Setters
     public void setCardId(Long cardId) { this.cardId = cardId; }
+    public void setScryfallId(UUID scryfallId) { this.scryfallId = scryfallId; }
     public void setCardName(String cardName) { this.cardName = cardName; }
     public void setCardRarity(String cardRarity) { this.cardRarity = cardRarity; }
     public void setCardType(String cardType) { this.cardType = cardType; }

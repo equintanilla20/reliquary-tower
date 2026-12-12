@@ -1,6 +1,9 @@
 spring:
   application:
     name: server
+  threads:
+    virtual:
+      enabled: true
   datasource:
     url: jdbc:postgresql://localhost:8888/reliquary-tower-db
     username: postgres
@@ -8,7 +11,12 @@ spring:
     hikari:
       initialization-fail-timeout: 15000
       connection-timeout: 30000
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: false

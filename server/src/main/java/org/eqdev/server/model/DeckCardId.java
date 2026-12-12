@@ -1,6 +1,7 @@
 package org.eqdev.server.model;
 
 import java.io.Serializable;
+import java.util.Objects;
 
 import jakarta.persistence.Embeddable;
 
@@ -28,17 +29,12 @@ public class DeckCardId implements Serializable {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
-
         DeckCardId that = (DeckCardId) o;
-
-        if (deckId != null ? !deckId.equals(that.deckId) : that.deckId != null) return false;
-        return cardId != null ? !cardId.equals(that.cardId) : that.cardId == null;
+        return Objects.equals(deckId, that.deckId) && Objects.equals(cardId, that.cardId);
     }
 
     @Override
     public int hashCode() {
-        int result = deckId != null ? deckId.hashCode() : 0;
-        result = 31 * result + (cardId != null ? cardId.hashCode() : 0);
-        return result;
+        return Objects.hash(deckId, cardId);
     }
 }
