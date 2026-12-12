@@ -32,16 +32,21 @@ public class UserInventoryService {
     
     @Transactional
     public UserInventory addCardToInventory(Long userId, Long cardId, Integer quantity) {
+        return addCardToInventory(userId, cardId, quantity, false);
+    }
+
+    @Transactional
+    public UserInventory addCardToInventory(Long userId, Long cardId, Integer quantity, boolean isFoil) {
         Optional<Card> card = cardRepository.findCardByCardId(cardId);
         Optional<AppUser> user = userRepository.findById(userId);
-        UserInventoryId id = new UserInventoryId(userId, cardId);
+        UserInventoryId id = new UserInventoryId(userId, cardId, isFoil);
         return inventoryRepository.findById(id)
                 .map(existing -> {
                     existing.setQuantity(existing.getQuantity() + quantity);
                     return inventoryRepository.save(existing);
                 })
                 .orElseGet(() -> {
-                    UserInventory newEntry = new UserInventory(user.get(), card.get(), quantity);
+                    UserInventory newEntry = new UserInventory(user.get(), card.get(), quantity, isFoil);
                     return inventoryRepository.save(newEntry);
                 });
     }

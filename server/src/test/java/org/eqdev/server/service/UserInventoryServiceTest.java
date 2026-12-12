@@ -79,8 +79,39 @@ class UserInventoryServiceTest {
 
         assertNotNull(result);
         assertEquals(1, result.getQuantity());
+        assertFalse(result.isFoil());
         assertEquals(testCard, result.getCard());
         verify(inventoryRepository, times(1)).save(any(UserInventory.class));
         System.out.println("Test Passed: Adding new inventory record creates entry with correct quantity.");
+    }
+
+    @Test
+    void addCardToInventory_FoilCopy_ShouldUseDistinctKeyFromNonFoil() {
+        UserInventoryId foilId = new UserInventoryId(1L, 100L, true);
+        when(inventoryRepository.findById(foilId)).thenReturn(Optional.empty());
+        when(inventoryRepository.save(any(UserInventory.class))).thenAnswer(i -> i.getArguments()[0]);
+
+        UserInventory result = inventoryService.addCardToInventory(testUser.getId(), 100L, 2, true);
+
+        assertNotNull(result);
+        assertEquals(foilId, result.getId());
+        assertNotEquals(inventoryId, result.getId());
+        assertTrue(result.isFoil());
+        assertEquals(2, result.getQuantity());
+        verify(inventoryRepository, times(1)).findById(foilId);
+    }
+
+    @Test
+    void addCardToInventory_ExistingFoilRecord_ShouldIncrementFoilQuantity() {
+        UserInventoryId foilId = new UserInventoryId(1L, 100L, true);
+        UserInventory existingFoil = new UserInventory(testUser, testCard, 1, true);
+        when(inventoryRepository.findById(foilId)).thenReturn(Optional.of(existingFoil));
+        when(inventoryRepository.save(any(UserInventory.class))).thenAnswer(i -> i.getArguments()[0]);
+
+        UserInventory result = inventoryService.addCardToInventory(testUser.getId(), 100L, 2, true);
+
+        assertEquals(3, result.getQuantity());
+        assertTrue(result.isFoil());
+        verify(inventoryRepository, times(1)).save(existingFoil);
     }
 }

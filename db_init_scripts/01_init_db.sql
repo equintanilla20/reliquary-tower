@@ -1,3 +1,7 @@
+-- Legacy Docker Postgres bootstrap schema kept temporarily so 02..07 card seed
+-- scripts can initialize a fresh local container (retired in Issue #45).
+-- Schema evolution from V2 onward is managed by Flyway in server/src/main/resources/db/migration/.
+
 CREATE TABLE app_user (
     id BIGSERIAL PRIMARY KEY,
     username VARCHAR(32) NOT NULL UNIQUE,
