@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import java.util.Optional;
 
 import org.eqdev.server.dto.RegisterUser;
+import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.repository.AppUserRepository;
@@ -39,13 +40,13 @@ class AppUserServiceTest {
         when(userRepository.save(any(AppUser.class))).thenReturn(testUser);
         RegisterUser input = new RegisterUser("mtg_wizard", "wizard@eqdev.org", "password123");
 
-
-        AppUser savedUser = userService.registerUser(input);
+        UserResponse savedUser = userService.registerUser(input);
 
         assertNotNull(savedUser);
-        assertEquals("mtg_wizard", savedUser.getUsername());
+        assertEquals("mtg_wizard", savedUser.username());
+        assertEquals("wizard@eqdev.org", savedUser.email());
+        assertEquals("ROLE_USER", savedUser.role());
         verify(userRepository, times(1)).save(any(AppUser.class));
-        System.out.println("Test Passed: Register user with unique username succeeded.");
     }
 
     @Test
@@ -59,17 +60,15 @@ class AppUserServiceTest {
 
         assertEquals("Username already taken", exception.getMessage());
         verify(userRepository, never()).save(any());
-        System.out.println("Test Passed: Register user with duplicate username failed as expected.");
     }
 
     @Test
     void getByUsername_Found_ShouldReturnUser() {
         when(userRepository.findByUsername("mtg_wizard")).thenReturn(Optional.of(testUser));
 
-        AppUser foundUser = userService.getByUsername("mtg_wizard");
+        UserResponse foundUser = userService.getByUsername("mtg_wizard");
 
-        assertEquals("mtg_wizard", foundUser.getUsername());
-        System.out.println("Test Passed: Get user by username succeeded.");
+        assertEquals("mtg_wizard", foundUser.username());
     }
 
     @Test
@@ -79,6 +78,5 @@ class AppUserServiceTest {
         assertThrows(UserNotFoundException.class, () -> {
             userService.getByUsername("unknown");
         });
-        System.out.println("Test Passed: Get user by unknown username threw UserNotFoundException as expected.");
     }
 }

@@ -1,15 +1,20 @@
 package org.eqdev.server.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
 import java.util.List;
+import java.util.Map;
 
 import org.eqdev.server.dto.CardFilter;
+import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.model.Card;
 import org.eqdev.server.repository.CardRepository;
 import org.junit.jupiter.api.Test;
@@ -34,45 +39,47 @@ public class CardServiceTest {
     @Test
     public void shouldReturnCardsWhenSearchingByName() {
         Card heartfireHero = new Card();
+        heartfireHero.setCardId(1L);
         heartfireHero.setCardName("Heartfire Hero");
 
         when(cardRepository.findByCardNameContainingIgnoreCase(anyString(), any(Pageable.class)))
             .thenReturn(List.of(heartfireHero));
 
-        List<Card> results = cardService.searchCardsByName("Heartfire Hero", 0, 1);
+        List<CardResponse> results = cardService.searchCardsByName("Heartfire Hero", 0, 1);
 
         assertEquals(1, results.size());
-        assertEquals("Heartfire Hero", results.get(0).getCardName());
+        assertEquals("Heartfire Hero", results.get(0).cardName());
 
         verify(cardRepository, times(1)).findByCardNameContainingIgnoreCase(eq("Heartfire Hero"), any(Pageable.class));
-        System.out.println("Test passed: Card search by name returned expected results.");
     }
 
     @Test
     void searchCardsAdvanced_ShouldRemoveDuplicateNames() {
         Card oculus1 = new Card();
+        oculus1.setCardId(1L);
         oculus1.setCardName("Abhorrent Oculus");
-        oculus1.setCardSet("DSK"); // Main set
+        oculus1.setCardSet("DSK");
 
         Card oculus2 = new Card();
+        oculus2.setCardId(2L);
         oculus2.setCardName("Abhorrent Oculus");
-        oculus2.setCardSet("PDSK"); // Promo set
+        oculus2.setCardSet("PDSK");
 
         Card ajani = new Card();
+        ajani.setCardId(3L);
         ajani.setCardName("Ajani, Caller of the Pride");
 
         List<Card> mockPrintings = List.of(oculus1, oculus2, ajani);
-        
+
         when(cardRepository.findAll(org.mockito.ArgumentMatchers.<Specification<Card>>any(), any(PageRequest.class)))
             .thenReturn(new PageImpl<>(mockPrintings));
 
         CardFilter filter = new CardFilter(null, null, null, null, null, null, null, null, null);
-        List<Card> results = cardService.searchCardsAdvanced(filter, 0, 10);
+        List<CardResponse> results = cardService.searchCardsAdvanced(filter, 0, 10);
 
         assertEquals(2, results.size(), "Should have filtered out the duplicate printing");
-        assertEquals("Abhorrent Oculus", results.get(0).getCardName());
-        assertEquals("Ajani, Caller of the Pride", results.get(1).getCardName());
-        System.out.println("Test passed: Duplicate card names were filtered out successfully.");
+        assertEquals("Abhorrent Oculus", results.get(0).cardName());
+        assertEquals("Ajani, Caller of the Pride", results.get(1).cardName());
     }
 
     @Test
@@ -81,9 +88,35 @@ public class CardServiceTest {
             .thenReturn(new PageImpl<>(List.of()));
 
         CardFilter filter = new CardFilter("NonExistentCard", null, null, null, null, null, null, null, null);
-        List<Card> results = cardService.searchCardsAdvanced(filter, 0, 10);
+        List<CardResponse> results = cardService.searchCardsAdvanced(filter, 0, 10);
 
         assertEquals(0, results.size());
-        System.out.println("Test passed: Empty list returned when no matches found.");
+    }
+
+    @Test
+    void getCardsByIds_ShouldReturnMapKeyedByCardId() {
+        Card bolt = new Card();
+        bolt.setCardId(10L);
+        bolt.setCardName("Lightning Bolt");
+
+        Card lotus = new Card();
+        lotus.setCardId(20L);
+        lotus.setCardName("Black Lotus");
+
+        when(cardRepository.findAllById(List.of(10L, 20L))).thenReturn(List.of(bolt, lotus));
+
+        Map<Long, CardResponse> result = cardService.getCardsByIds(List.of(10L, 20L));
+
+        assertEquals(2, result.size());
+        assertEquals("Lightning Bolt", result.get(10L).cardName());
+        assertEquals("Black Lotus", result.get(20L).cardName());
+    }
+
+    @Test
+    void getCardsByIds_EmptyInput_ShouldNotHitRepository() {
+        Map<Long, CardResponse> result = cardService.getCardsByIds(List.of());
+
+        assertTrue(result.isEmpty());
+        verify(cardRepository, never()).findAllById(any());
     }
 }

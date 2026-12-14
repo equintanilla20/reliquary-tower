@@ -8,55 +8,54 @@ type User {
 
 type Card {
     cardId: ID!
+    scryfallId: ID
     cardName: String!
-    cardRarity: String!
-    cardType: String!
-    cmc: Float!
-    cardColors: String!
-    cardColorIdentity: String!
-    cardSet: String!
-    cardSetName: String!
-    cardKeywords: String!
-    cardText: String!
-    legalities: [LegalityEntry]
-    artist: String!
-    imageUriSmall: String!
-    imageUriNormal: String!
-    imageUriLarge: String!
-    imageUriPng: String!
-    artCropUri: String!
-    borderCropUri: String!
+    cardRarity: String
+    cardType: String
+    cmc: Float
+    cardColors: String
+    cardColorIdentity: String
+    cardSet: String
+    cardSetName: String
+    cardKeywords: String
+    cardText: String
+    legalities: [LegalityEntry!]!
+    artist: String
+    imageUriSmall: String
+    imageUriNormal: String
+    imageUriLarge: String
+    imageUriPng: String
+    artCropUri: String
+    borderCropUri: String
 }
 
 type LegalityEntry {
-    format: String
-    status: String
+    format: String!
+    status: String!
 }
 
 type Deck {
     deckId: ID!
     deckName: String!
     username: String!
-    createdAt: String!
-    updatedAt: String!
-    cards: [DeckCard]
+    createdAt: String
+    updatedAt: String
+    cards: [DeckCard!]!
     notes: String
 }
 
 type DeckCard {
     cardId: ID!
     quantity: Int!
+    card: Card!
 }
 
 type UserInventory {
-    id: UserInventoryId
+    userId: ID!
+    cardId: ID!
     quantity: Int!
     isFoil: Boolean!
-}
-
-type UserInventoryId {
-    userId: ID!
-    cardId: String!
+    card: Card!
 }
 
 input CardFilter {
@@ -85,12 +84,15 @@ input UpdateUserInput {
 
 # QUERIES
 type Query {
-    allUsers: [User]
-    allDecks: [Deck]
-    allDecksForUser(username: String!): [Deck]
-    allCards(page: Int!, size: Int!): [Card]
-    searchCards(filter: CardFilter!, page: Int!, size: Int!): [Card]
-    searchCardsByName(cardName: String!): [Card]
+    allUsers: [User!]!
+    userByUsername(username: String!): User
+    userByEmail(email: String!): User
+    allDecks: [Deck!]!
+    allDecksForUser(username: String!): [Deck!]!
+    deckById(deckId: ID!): Deck
+    allCards(page: Int!, size: Int!): [Card!]!
+    searchCards(filter: CardFilter!, page: Int!, size: Int!): [Card!]!
+    searchCardsByName(cardName: String!, page: Int = 0, size: Int = 20): [Card!]!
     cardByCardId(cardId: ID!): Card
     cardsByRarity(rarity: String!): [Card!]!
     cardsByType(type: String!): [Card!]!
@@ -98,23 +100,22 @@ type Query {
     cardsByColorIdentity(colorIdentity: String!): [Card!]!
     cardsBySet(set: String!): [Card!]!
     cardsBySetName(setName: String!): [Card!]!
-    userByUsername(username: String!): User
-    userByEmail(email: String!): User
-    deckById(deckId: ID!): Deck
-    me: User
+    userInventory(userId: ID!): [UserInventory!]!
 }
 
 # MUTATIONS
 type Mutation {
     createDeck(deckName: String!, username: String!): Deck!
     deleteDeck(deckId: ID!, username: String!): Boolean!
-    updateDeck(deckId: ID!, deckName: String!, username: String!): Deck!
+    updateDeck(deckId: ID!, deckName: String!, username: String!, notes: String): Deck!
     addCardToDeck(deckId: ID!, cardId: ID!, quantity: Int!, username: String!): Deck!
     removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!, username: String!): Deck!
     registerUser(input: RegisterUserInput!): User!
     deleteAccount(id: ID!): Boolean!
     updateUserProfile(input: UpdateUserInput!): User!
-    addCardToInventory(userId: ID!, cardId: ID!, quantity: Int!): UserInventory!
+    addCardToInventory(userId: ID!, cardId: ID!, quantity: Int!, isFoil: Boolean = false): UserInventory!
+    updateInventoryQuantity(userId: ID!, cardId: ID!, quantity: Int!, isFoil: Boolean = false): UserInventory
+    removeCardFromInventory(userId: ID!, cardId: ID!, quantity: Int, isFoil: Boolean = false): Boolean!
 }
 
 # SCHEMA

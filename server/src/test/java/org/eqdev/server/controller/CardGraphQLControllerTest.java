@@ -1,0 +1,85 @@
+package org.eqdev.server.controller;
+
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.eqdev.server.dto.response.CardResponse;
+import org.eqdev.server.dto.response.LegalityEntryResponse;
+import org.eqdev.server.service.CardService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+@GraphQlTest(CardGraphQLController.class)
+class CardGraphQLControllerTest {
+
+    @Autowired
+    private GraphQlTester graphQlTester;
+
+    @MockitoBean
+    private CardService cardService;
+
+    @Test
+    void searchCardsByName_ShouldUseDefaultPaginationAndSerializeNullableFields() {
+        UUID scryfallId = UUID.fromString("0200a8c5-3293-48d0-a523-ba148680f588");
+        CardResponse solRing = new CardResponse(
+            10L, scryfallId, "Sol Ring", "uncommon", "Artifact", 1.0,
+            null, null, "cmd", "Commander", null, "{T}: Add {C}{C}.",
+            List.of(new LegalityEntryResponse("commander", "legal")),
+            "Mike Bierek", null, null, null, null, null, null
+        );
+        when(cardService.searchCardsByName("Sol Ring", 0, 20)).thenReturn(List.of(solRing));
+
+        graphQlTester.document("""
+                query {
+                    searchCardsByName(cardName: "Sol Ring") {
+                        cardId
+                        scryfallId
+                        cardName
+                        cardColors
+                        legalities {
+                            format
+                            status
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("searchCardsByName[0].cardId").entity(String.class).isEqualTo("10")
+            .path("searchCardsByName[0].scryfallId").entity(String.class).isEqualTo(scryfallId.toString())
+            .path("searchCardsByName[0].cardName").entity(String.class).isEqualTo("Sol Ring")
+            .path("searchCardsByName[0].cardColors").valueIsNull()
+            .path("searchCardsByName[0].legalities[0].format").entity(String.class).isEqualTo("commander");
+
+        verify(cardService).searchCardsByName("Sol Ring", 0, 20);
+    }
+
+    @Test
+    void cardByCardId_ShouldReturnCard() {
+        CardResponse bolt = new CardResponse(
+            42L, null, "Lightning Bolt", "common", "Instant", 1.0,
+            "R", "R", "lea", "Alpha", null, "Deal 3 damage to any target.",
+            List.of(), "Christopher Rush", null, null, null, null, null, null
+        );
+        when(cardService.getCardById(42L)).thenReturn(Optional.of(bolt));
+
+        graphQlTester.document("""
+                query {
+                    cardByCardId(cardId: "42") {
+                        cardId
+                        cardName
+                        cardSet
+                    }
+                }
+                """)
+            .execute()
+            .path("cardByCardId.cardName").entity(String.class).isEqualTo("Lightning Bolt")
+            .path("cardByCardId.cardSet").entity(String.class).isEqualTo("lea");
+    }
+}
