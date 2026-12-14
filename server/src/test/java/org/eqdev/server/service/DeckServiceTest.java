@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import java.util.ArrayList;
 import java.util.Optional;
 
+import org.eqdev.server.dto.response.DeckResponse;
 import org.eqdev.server.model.*;
 import org.eqdev.server.repository.CardRepository;
 import org.eqdev.server.repository.DeckRepository;
@@ -50,22 +51,21 @@ class DeckServiceTest {
 
     @Test
     void addCardToDeck_NewCard_ShouldCreateDeckCard() {
-
         when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
         when(cardRepository.findById(100L)).thenReturn(Optional.of(testCard));
         when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
 
-        Deck result = deckService.addCardToDeck(1L, 100L, 4, "mtg_pro");
+        DeckResponse result = deckService.addCardToDeck(1L, 100L, 4, "mtg_pro");
 
-        assertEquals(1, result.getDeckCards().size());
-        assertEquals(4, result.getDeckCards().get(0).getQuantity());
+        assertEquals("mtg_pro", result.username());
+        assertEquals(1, result.cards().size());
+        assertEquals(100L, result.cards().get(0).cardId());
+        assertEquals(4, result.cards().get(0).quantity());
         verify(deckRepository, times(1)).save(testDeck);
-        System.out.println("Test passed: New card added to deck successfully.");
     }
 
     @Test
     void addCardToDeck_ExistingCard_ShouldIncrementQuantity() {
-
         DeckCard existingEntry = new DeckCard(testDeck, testCard, 1);
         testDeck.getDeckCards().add(existingEntry);
 
@@ -73,11 +73,10 @@ class DeckServiceTest {
         when(cardRepository.findById(100L)).thenReturn(Optional.of(testCard));
         when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
 
-        Deck result = deckService.addCardToDeck(1L, 100L, 3, "mtg_pro");
+        DeckResponse result = deckService.addCardToDeck(1L, 100L, 3, "mtg_pro");
 
-        assertEquals(1, result.getDeckCards().size());
-        assertEquals(4, result.getDeckCards().get(0).getQuantity());
-        System.out.println("Test passed: Existing card quantity incremented successfully.");
+        assertEquals(1, result.cards().size());
+        assertEquals(4, result.cards().get(0).quantity());
     }
 
     @Test
@@ -88,10 +87,9 @@ class DeckServiceTest {
         when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
         when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
 
-        Deck result = deckService.removeCardFromDeck(1L, 100L, 1, "mtg_pro");
+        DeckResponse result = deckService.removeCardFromDeck(1L, 100L, 1, "mtg_pro");
 
-        assertEquals(3, result.getDeckCards().get(0).getQuantity());
-        System.out.println("Test passed: Card quantity reduced successfully.");
+        assertEquals(3, result.cards().get(0).quantity());
     }
 
     @Test
@@ -102,10 +100,9 @@ class DeckServiceTest {
         when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
         when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
 
-        Deck result = deckService.removeCardFromDeck(1L, 100L, 1, "mtg_pro");
+        DeckResponse result = deckService.removeCardFromDeck(1L, 100L, 1, "mtg_pro");
 
-        assertTrue(result.getDeckCards().isEmpty());
-        System.out.println("Test passed: Card removed from deck successfully when quantity reduced to zero.");
+        assertTrue(result.cards().isEmpty());
     }
 
     @Test
@@ -115,6 +112,16 @@ class DeckServiceTest {
         assertThrows(RuntimeException.class, () -> {
             deckService.addCardToDeck(1L, 100L, 1, "hacker_user");
         });
-        System.out.println("Test passed: Unauthorized user cannot add card to deck.");
+    }
+
+    @Test
+    void updateDeck_WithNotes_ShouldUpdateNameAndNotes() {
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+        when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
+
+        DeckResponse result = deckService.updateDeck(1L, "Golgari Rock", "mtg_pro", "Sideboard needs Graveyard hate");
+
+        assertEquals("Golgari Rock", result.deckName());
+        assertEquals("Sideboard needs Graveyard hate", result.notes());
     }
 }

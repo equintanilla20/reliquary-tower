@@ -1,19 +1,22 @@
 package org.eqdev.server.controller;
 
+import java.util.List;
+
 import org.eqdev.server.dto.RegisterUser;
 import org.eqdev.server.dto.UpdateUserProfile;
-import org.eqdev.server.model.AppUser;
+import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.service.AppUserService;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
+
 import lombok.extern.slf4j.Slf4j;
 
 @Controller
 @Slf4j
 public class AppUserGraphQLController {
-    
+
     private final AppUserService appUserService;
 
     public AppUserGraphQLController(AppUserService appUserService) {
@@ -21,25 +24,25 @@ public class AppUserGraphQLController {
     }
 
     @QueryMapping
-    public Iterable<AppUser> allUsers() {
+    public List<UserResponse> allUsers() {
         log.info("GraphQL Query received: allUsers");
         return appUserService.getAllUsers();
     }
 
     @QueryMapping
-    public AppUser userByUsername(@Argument String username) {
+    public UserResponse userByUsername(@Argument String username) {
         log.info("GraphQL Query received: userByUsername for username: {}", username);
-        return appUserService.getByUsername(username); 
+        return appUserService.getByUsername(username);
     }
 
     @QueryMapping
-    public AppUser userByEmail(@Argument String email) {
+    public UserResponse userByEmail(@Argument String email) {
         log.info("GraphQL Query received: userByEmail for email: {}", email);
         return appUserService.getByEmail(email);
     }
 
     @MutationMapping
-    public AppUser registerUser(@Argument RegisterUser input) {
+    public UserResponse registerUser(@Argument RegisterUser input) {
         log.info("GraphQL Mutation received: registerUser for username: {}", input.username());
         return appUserService.registerUser(input);
     }
@@ -51,7 +54,7 @@ public class AppUserGraphQLController {
     }
 
     @MutationMapping
-    public AppUser updateUserProfile(@Argument UpdateUserProfile input) {
+    public UserResponse updateUserProfile(@Argument UpdateUserProfile input) {
         log.info("GraphQL Mutation received: updateUserProfile for username: {}", input.username());
         return appUserService.updateProfile(input);
     }

@@ -4,11 +4,23 @@ import java.util.List;
 import java.util.Optional;
 
 import org.eqdev.server.model.Deck;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 public interface DeckRepository extends JpaRepository<Deck, Long>, JpaSpecificationExecutor<Deck> {
+
+    @Override
+    @EntityGraph(attributePaths = {"user", "cards"})
+    List<Deck> findAll();
+
+    @Override
+    @EntityGraph(attributePaths = {"user", "cards"})
+    Optional<Deck> findById(Long deckId);
+
+    @EntityGraph(attributePaths = {"user", "cards"})
     List<Deck> findByUserUsername(String username);
+
+    @EntityGraph(attributePaths = {"user", "cards"})
     Optional<Deck> findByDeckIdAndUserUsername(Long deckId, String username);
-    
 }

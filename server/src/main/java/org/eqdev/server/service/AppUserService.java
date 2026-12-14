@@ -1,15 +1,21 @@
 package org.eqdev.server.service;
 
+import java.util.List;
+
 import org.eqdev.server.dto.RegisterUser;
 import org.eqdev.server.dto.UpdateUserProfile;
+import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.repository.AppUserRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import lombok.extern.slf4j.Slf4j;
 
 @Service
 @Slf4j
+@Transactional
 public class AppUserService {
     private final AppUserRepository userRepository;
 
@@ -17,11 +23,14 @@ public class AppUserService {
         this.userRepository = userRepository;
     }
 
-    public Iterable<AppUser> getAllUsers() {
-        return userRepository.findAll();
+    @Transactional(readOnly = true)
+    public List<UserResponse> getAllUsers() {
+        return userRepository.findAll().stream()
+            .map(UserResponse::from)
+            .toList();
     }
 
-    public AppUser registerUser(RegisterUser input) {
+    public UserResponse registerUser(RegisterUser input) {
         if (userRepository.existsByUsername(input.username())) {
             throw new RuntimeException("Username already taken");
         }
@@ -29,7 +38,7 @@ public class AppUserService {
             throw new RuntimeException("Email already in use");
         }
         AppUser newUser = new AppUser(input.username(), input.email(), input.password(), "ROLE_USER");
-        return userRepository.save(newUser);
+        return UserResponse.from(userRepository.save(newUser));
     }
 
     public boolean deleteUserAccount(Long id) {
@@ -40,10 +49,10 @@ public class AppUserService {
         return true;
     }
 
-    public AppUser updateProfile(UpdateUserProfile input) {
+    public UserResponse updateProfile(UpdateUserProfile input) {
         AppUser user = userRepository.findByUsername(input.username())
             .orElseThrow(() -> new UserNotFoundException("User with id " + input.username() + " not found"));
-        
+
         if (input.username() != null && !input.username().equals(user.getUsername())) {
             if (userRepository.existsByUsername(input.username())) {
                 throw new RuntimeException("Username already taken");
@@ -56,21 +65,24 @@ public class AppUserService {
             }
             user.setEmail(input.email());
         }
-        
+
         if (input.password() != null) {
             user.setPassword(input.password());
-
         }
-        return userRepository.save(user);
+        return UserResponse.from(userRepository.save(user));
     }
 
-    public AppUser getByUsername(String username) {
-        return userRepository.findByUsername(username)
+    @Transactional(readOnly = true)
+    public UserResponse getByUsername(String username) {
+        AppUser user = userRepository.findByUsername(username)
             .orElseThrow(() -> new UserNotFoundException("User" + username + " not found"));
+        return UserResponse.from(user);
     }
 
-    public AppUser getByEmail(String email) {
-        return userRepository.findByEmail(email)
+    @Transactional(readOnly = true)
+    public UserResponse getByEmail(String email) {
+        AppUser user = userRepository.findByEmail(email)
             .orElseThrow(() -> new UserNotFoundException("User with email " + email + " not found"));
+        return UserResponse.from(user);
     }
 }
