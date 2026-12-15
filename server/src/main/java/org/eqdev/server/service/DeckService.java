@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.Optional;
 
 import org.eqdev.server.dto.response.DeckResponse;
+import org.eqdev.server.exception.CardNotFoundException;
+import org.eqdev.server.exception.DeckAccessDeniedException;
+import org.eqdev.server.exception.DeckNotFoundException;
 import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.model.Card;
@@ -46,7 +49,7 @@ public class DeckService {
     public DeckResponse createDeck(String deckName, String username) {
         Deck deck = new Deck();
         AppUser user = appUserRepository.findByUsername(username)
-            .orElseThrow(() -> new UserNotFoundException("User not found"));
+            .orElseThrow(() -> new UserNotFoundException("User " + username + " not found"));
         deck.setDeckName(deckName);
         deck.setUser(user);
         return DeckResponse.from(deckRepository.save(deck));
@@ -54,11 +57,9 @@ public class DeckService {
 
     public boolean deleteDeck(Long deckId, String username) {
         Deck deck = findDeckEntityById(deckId);
-        if (deck.getUser().getUsername().equals(username)) {
-            deckRepository.deleteById(deckId);
-            return true;
-        }
-        return false;
+        verifyDeckOwnership(deck, username);
+        deckRepository.deleteById(deckId);
+        return true;
     }
 
     public DeckResponse updateDeck(Long deckId, String deckName, String username) {
@@ -67,27 +68,20 @@ public class DeckService {
 
     public DeckResponse updateDeck(Long deckId, String deckName, String username, String notes) {
         Deck deck = findDeckEntityById(deckId);
-        if (deck.getUser().getUsername().equals(username)) {
-            deck.setDeckName(deckName);
-            if (notes != null) {
-                deck.setNotes(notes);
-            }
-            return DeckResponse.from(deckRepository.save(deck));
-        } else {
-            throw new RuntimeException("Deck not found or unauthorized");
+        verifyDeckOwnership(deck, username);
+        deck.setDeckName(deckName);
+        if (notes != null) {
+            deck.setNotes(notes);
         }
+        return DeckResponse.from(deckRepository.save(deck));
     }
 
     public DeckResponse addCardToDeck(Long deckId, Long cardId, int quantity, String username) {
-        Deck deck = deckRepository.findById(deckId)
-            .orElseThrow(() -> new RuntimeException("Deck not found"));
-
-        if (!deck.getUser().getUsername().equals(username)) {
-            throw new RuntimeException("Unauthorized access to deck");
-        }
+        Deck deck = findDeckEntityById(deckId);
+        verifyDeckOwnership(deck, username);
 
         Card card = cardRepository.findById(cardId)
-            .orElseThrow(() -> new RuntimeException("Card not found"));
+            .orElseThrow(() -> new CardNotFoundException("Card with ID " + cardId + " not found"));
 
         Optional<DeckCard> existing = deck.getDeckCards().stream()
             .filter(dc -> dc.getId().getCardId().equals(cardId))
@@ -112,12 +106,8 @@ public class DeckService {
     }
 
     public DeckResponse removeCardFromDeck(Long deckId, Long cardId, int quantityToRemove, String username) {
-        Deck deck = deckRepository.findById(deckId)
-            .orElseThrow(() -> new RuntimeException("Deck not found"));
-
-        if (!deck.getUser().getUsername().equals(username)) {
-            throw new RuntimeException("Unauthorized");
-        }
+        Deck deck = findDeckEntityById(deckId);
+        verifyDeckOwnership(deck, username);
 
         Optional<DeckCard> existing = deck.getDeckCards().stream()
             .filter(dc -> dc.getId().getCardId().equals(cardId))
@@ -133,7 +123,7 @@ public class DeckService {
                 deck.getDeckCards().remove(dc);
             }
         } else {
-            throw new RuntimeException("Card not found in this deck");
+            throw new CardNotFoundException("Card with ID " + cardId + " not found in deck " + deckId);
         }
 
         return DeckResponse.from(deckRepository.save(deck));
@@ -146,6 +136,12 @@ public class DeckService {
 
     private Deck findDeckEntityById(Long deckId) {
         return deckRepository.findById(deckId)
-            .orElseThrow(() -> new RuntimeException("Deck with ID " + deckId + " not found"));
+            .orElseThrow(() -> new DeckNotFoundException("Deck with ID " + deckId + " not found"));
+    }
+
+    private void verifyDeckOwnership(Deck deck, String username) {
+        if (!deck.getUser().getUsername().equals(username)) {
+            throw new DeckAccessDeniedException("Unauthorized access to deck " + deck.getDeckId());
+        }
     }
 }

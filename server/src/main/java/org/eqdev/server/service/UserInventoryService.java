@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 
 import org.eqdev.server.dto.response.UserInventoryResponse;
+import org.eqdev.server.exception.CardNotFoundException;
+import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.model.Card;
 import org.eqdev.server.model.UserInventory;
@@ -43,8 +45,11 @@ public class UserInventoryService {
     }
 
     public UserInventoryResponse addCardToInventory(Long userId, Long cardId, Integer quantity, boolean isFoil) {
-        Optional<Card> card = cardRepository.findCardByCardId(cardId);
-        Optional<AppUser> user = userRepository.findById(userId);
+        AppUser user = userRepository.findById(userId)
+            .orElseThrow(() -> new UserNotFoundException("User with ID " + userId + " not found"));
+        Card card = cardRepository.findCardByCardId(cardId)
+            .orElseThrow(() -> new CardNotFoundException("Card with ID " + cardId + " not found"));
+
         UserInventoryId id = new UserInventoryId(userId, cardId, isFoil);
         UserInventory saved = inventoryRepository.findById(id)
             .map(existing -> {
@@ -52,7 +57,7 @@ public class UserInventoryService {
                 return inventoryRepository.save(existing);
             })
             .orElseGet(() -> {
-                UserInventory newEntry = new UserInventory(user.get(), card.get(), quantity, isFoil);
+                UserInventory newEntry = new UserInventory(user, card, quantity, isFoil);
                 return inventoryRepository.save(newEntry);
             });
         return UserInventoryResponse.from(saved);
@@ -70,8 +75,10 @@ public class UserInventoryService {
                 return inventoryRepository.save(existing);
             })
             .orElseGet(() -> {
-                AppUser user = userRepository.findById(userId).get();
-                Card card = cardRepository.findCardByCardId(cardId).get();
+                AppUser user = userRepository.findById(userId)
+                    .orElseThrow(() -> new UserNotFoundException("User with ID " + userId + " not found"));
+                Card card = cardRepository.findCardByCardId(cardId)
+                    .orElseThrow(() -> new CardNotFoundException("Card with ID " + cardId + " not found"));
                 return inventoryRepository.save(new UserInventory(user, card, quantity, isFoil));
             });
         return Optional.of(UserInventoryResponse.from(saved));

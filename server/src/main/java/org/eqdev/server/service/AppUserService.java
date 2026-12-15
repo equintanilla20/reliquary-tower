@@ -5,6 +5,7 @@ import java.util.List;
 import org.eqdev.server.dto.RegisterUser;
 import org.eqdev.server.dto.UpdateUserProfile;
 import org.eqdev.server.dto.response.UserResponse;
+import org.eqdev.server.exception.DuplicateResourceException;
 import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.repository.AppUserRepository;
@@ -32,10 +33,10 @@ public class AppUserService {
 
     public UserResponse registerUser(RegisterUser input) {
         if (userRepository.existsByUsername(input.username())) {
-            throw new RuntimeException("Username already taken");
+            throw new DuplicateResourceException("Username already taken");
         }
         if (userRepository.existsByEmail(input.email())) {
-            throw new RuntimeException("Email already in use");
+            throw new DuplicateResourceException("Email already in use");
         }
         AppUser newUser = new AppUser(input.username(), input.email(), input.password(), "ROLE_USER");
         return UserResponse.from(userRepository.save(newUser));
@@ -43,7 +44,7 @@ public class AppUserService {
 
     public boolean deleteUserAccount(Long id) {
         if (!userRepository.existsById(id)) {
-            throw new UserNotFoundException("User with id " + id + " not found");
+            throw new UserNotFoundException("User with ID " + id + " not found");
         }
         userRepository.deleteById(id);
         return true;
@@ -51,17 +52,17 @@ public class AppUserService {
 
     public UserResponse updateProfile(UpdateUserProfile input) {
         AppUser user = userRepository.findByUsername(input.username())
-            .orElseThrow(() -> new UserNotFoundException("User with id " + input.username() + " not found"));
+            .orElseThrow(() -> new UserNotFoundException("User " + input.username() + " not found"));
 
         if (input.username() != null && !input.username().equals(user.getUsername())) {
             if (userRepository.existsByUsername(input.username())) {
-                throw new RuntimeException("Username already taken");
+                throw new DuplicateResourceException("Username already taken");
             }
             user.setUsername(input.username());
         }
         if (input.email() != null && !input.email().equals(user.getEmail())) {
             if (userRepository.existsByEmail(input.email())) {
-                throw new RuntimeException("Email already in use");
+                throw new DuplicateResourceException("Email already in use");
             }
             user.setEmail(input.email());
         }
@@ -75,7 +76,7 @@ public class AppUserService {
     @Transactional(readOnly = true)
     public UserResponse getByUsername(String username) {
         AppUser user = userRepository.findByUsername(username)
-            .orElseThrow(() -> new UserNotFoundException("User" + username + " not found"));
+            .orElseThrow(() -> new UserNotFoundException("User " + username + " not found"));
         return UserResponse.from(user);
     }
 

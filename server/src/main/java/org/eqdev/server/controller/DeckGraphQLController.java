@@ -16,10 +16,16 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
+import org.springframework.validation.annotation.Validated;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.extern.slf4j.Slf4j;
 
 @Controller
+@Validated
 @Slf4j
 public class DeckGraphQLController {
     private final DeckService deckService;
@@ -43,13 +49,16 @@ public class DeckGraphQLController {
     }
 
     @QueryMapping
-    public List<DeckResponse> allDecksForUser(@Argument String username) {
+    public List<DeckResponse> allDecksForUser(@Argument @NotBlank String username) {
         log.info("GraphQL Query received: allDecksForUser for username: {}", username);
         return deckService.allDecksForUser(username);
     }
 
     @MutationMapping
-    public DeckResponse createDeck(@Argument String deckName, @Argument String username) {
+    public DeckResponse createDeck(
+        @Argument @NotBlank @Size(max = 100) String deckName,
+        @Argument @NotBlank String username
+    ) {
         log.info("GraphQL Mutation received: createDeck for deck name: {}", deckName);
         return deckService.createDeck(deckName, username);
     }
@@ -57,16 +66,16 @@ public class DeckGraphQLController {
     @MutationMapping
     public DeckResponse updateDeck(
         @Argument Long deckId,
-        @Argument String deckName,
-        @Argument String username,
-        @Argument String notes
+        @Argument @NotBlank @Size(max = 100) String deckName,
+        @Argument @NotBlank String username,
+        @Argument @Size(max = 2000) String notes
     ) {
         log.info("GraphQL Mutation received: updateDeck for deck ID: {}, new name: {}", deckId, deckName);
         return deckService.updateDeck(deckId, deckName, username, notes);
     }
 
     @MutationMapping
-    public boolean deleteDeck(@Argument Long deckId, @Argument String username) {
+    public boolean deleteDeck(@Argument Long deckId, @Argument @NotBlank String username) {
         log.info("GraphQL Mutation received: deleteDeck for deck ID: {}", deckId);
         return deckService.deleteDeck(deckId, username);
     }
@@ -75,8 +84,8 @@ public class DeckGraphQLController {
     public DeckResponse addCardToDeck(
         @Argument Long deckId,
         @Argument Long cardId,
-        @Argument int quantity,
-        @Argument String username
+        @Argument @Min(1) @Max(999) int quantity,
+        @Argument @NotBlank String username
     ) {
         log.info("GraphQL Mutation received: addCardToDeck for deck ID: {}, card ID: {}, quantity: {}", deckId, cardId, quantity);
         return deckService.addCardToDeck(deckId, cardId, quantity, username);
@@ -86,8 +95,8 @@ public class DeckGraphQLController {
     public DeckResponse removeCardFromDeck(
         @Argument Long deckId,
         @Argument Long cardId,
-        @Argument int quantity,
-        @Argument String username
+        @Argument @Min(1) @Max(999) int quantity,
+        @Argument @NotBlank String username
     ) {
         log.info("GraphQL Mutation received: removeCardFromDeck for deck ID: {}, card ID: {}, quantity: {}", deckId, cardId, quantity);
         return deckService.removeCardFromDeck(deckId, cardId, quantity, username);

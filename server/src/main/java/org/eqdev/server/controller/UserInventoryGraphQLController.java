@@ -16,10 +16,14 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
+import org.springframework.validation.annotation.Validated;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.extern.slf4j.Slf4j;
 
 @Controller
+@Validated
 @Slf4j
 public class UserInventoryGraphQLController {
     private final UserInventoryService userInventoryService;
@@ -40,7 +44,7 @@ public class UserInventoryGraphQLController {
     public UserInventoryResponse addCardToInventory(
         @Argument Long userId,
         @Argument Long cardId,
-        @Argument Integer quantity,
+        @Argument @Min(1) @Max(999) Integer quantity,
         @Argument Boolean isFoil
     ) {
         boolean foil = Boolean.TRUE.equals(isFoil);
@@ -53,7 +57,7 @@ public class UserInventoryGraphQLController {
     public Optional<UserInventoryResponse> updateInventoryQuantity(
         @Argument Long userId,
         @Argument Long cardId,
-        @Argument Integer quantity,
+        @Argument @Min(0) @Max(999) Integer quantity,
         @Argument Boolean isFoil
     ) {
         boolean foil = Boolean.TRUE.equals(isFoil);
@@ -66,7 +70,7 @@ public class UserInventoryGraphQLController {
     public boolean removeCardFromInventory(
         @Argument Long userId,
         @Argument Long cardId,
-        @Argument Integer quantity,
+        @Argument @Min(1) @Max(999) Integer quantity,
         @Argument Boolean isFoil
     ) {
         boolean foil = Boolean.TRUE.equals(isFoil);

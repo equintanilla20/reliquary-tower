@@ -9,10 +9,16 @@ import org.eqdev.server.service.CardService;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
+import org.springframework.validation.annotation.Validated;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import lombok.extern.slf4j.Slf4j;
 
 @Controller
+@Validated
 @Slf4j
 public class CardGraphQLController {
     private final CardService cardService;
@@ -22,19 +28,30 @@ public class CardGraphQLController {
     }
 
     @QueryMapping
-    public List<CardResponse> allCards(@Argument int page, @Argument int size) {
+    public List<CardResponse> allCards(
+        @Argument @Min(0) int page,
+        @Argument @Min(1) @Max(100) int size
+    ) {
         log.info("GraphQL Query received: allCards with page: {} and size: {}", page, size);
         return cardService.allCards(page, size);
     }
 
     @QueryMapping
-    public List<CardResponse> searchCards(@Argument CardFilter filter, @Argument int page, @Argument int size) {
+    public List<CardResponse> searchCards(
+        @Argument @Valid CardFilter filter,
+        @Argument @Min(0) int page,
+        @Argument @Min(1) @Max(100) int size
+    ) {
         log.info("GraphQL Query received: searchCards with filter: {}, page: {}, size: {}", filter, page, size);
         return cardService.searchCardsAdvanced(filter, page, size);
     }
 
     @QueryMapping
-    public List<CardResponse> searchCardsByName(@Argument String cardName, @Argument Integer page, @Argument Integer size) {
+    public List<CardResponse> searchCardsByName(
+        @Argument @NotBlank String cardName,
+        @Argument @Min(0) Integer page,
+        @Argument @Min(1) @Max(100) Integer size
+    ) {
         int pageNum = page != null ? page : 0;
         int pageSize = size != null ? size : 20;
         log.info("GraphQL Query received: searchCardsByName for cardName: {}, page: {}, size: {}", cardName, pageNum, pageSize);
@@ -48,37 +65,37 @@ public class CardGraphQLController {
     }
 
     @QueryMapping
-    public List<CardResponse> cardsByRarity(@Argument String rarity) {
+    public List<CardResponse> cardsByRarity(@Argument @NotBlank String rarity) {
         log.info("GraphQL Query received: cardsByRarity for rarity: {}", rarity);
         return cardService.searchCardsByRarity(rarity);
     }
 
     @QueryMapping
-    public List<CardResponse> cardsByType(@Argument String type) {
+    public List<CardResponse> cardsByType(@Argument @NotBlank String type) {
         log.info("GraphQL Query received: cardsByType for type: {}", type);
         return cardService.searchCardsByType(type);
     }
 
     @QueryMapping
-    public List<CardResponse> cardsByColor(@Argument String color) {
+    public List<CardResponse> cardsByColor(@Argument @NotBlank String color) {
         log.info("GraphQL Query received: cardsByColor for color: {}", color);
         return cardService.searchCardsByColor(color);
     }
 
     @QueryMapping
-    public List<CardResponse> cardsByColorIdentity(@Argument String colorIdentity) {
+    public List<CardResponse> cardsByColorIdentity(@Argument @NotBlank String colorIdentity) {
         log.info("GraphQL Query received: cardsByColorIdentity for color identity: {}", colorIdentity);
         return cardService.searchCardsByColorIdentity(colorIdentity);
     }
 
     @QueryMapping
-    public List<CardResponse> cardsBySet(@Argument String set) {
+    public List<CardResponse> cardsBySet(@Argument @NotBlank String set) {
         log.info("GraphQL Query received: cardsBySet for set: {}", set);
         return cardService.searchCardsBySet(set);
     }
 
     @QueryMapping
-    public List<CardResponse> cardsBySetName(@Argument String setName) {
+    public List<CardResponse> cardsBySetName(@Argument @NotBlank String setName) {
         log.info("GraphQL Query received: cardsBySetName for set name: {}", setName);
         return cardService.searchCardsBySetName(setName);
     }
