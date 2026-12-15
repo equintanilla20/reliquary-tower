@@ -7,6 +7,9 @@ import java.util.ArrayList;
 import java.util.Optional;
 
 import org.eqdev.server.dto.response.DeckResponse;
+import org.eqdev.server.exception.CardNotFoundException;
+import org.eqdev.server.exception.DeckAccessDeniedException;
+import org.eqdev.server.exception.DeckNotFoundException;
 import org.eqdev.server.model.*;
 import org.eqdev.server.repository.CardRepository;
 import org.eqdev.server.repository.DeckRepository;
@@ -106,11 +109,40 @@ class DeckServiceTest {
     }
 
     @Test
-    void addCardToDeck_WrongUser_ShouldThrowException() {
+    void addCardToDeck_WrongUser_ShouldThrowDeckAccessDeniedException() {
         when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
 
-        assertThrows(RuntimeException.class, () -> {
+        assertThrows(DeckAccessDeniedException.class, () -> {
             deckService.addCardToDeck(1L, 100L, 1, "hacker_user");
+        });
+    }
+
+    @Test
+    void deleteDeck_WrongUser_ShouldThrowDeckAccessDeniedException() {
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+
+        assertThrows(DeckAccessDeniedException.class, () -> {
+            deckService.deleteDeck(1L, "hacker_user");
+        });
+        verify(deckRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void getDeckById_MissingDeck_ShouldThrowDeckNotFoundException() {
+        when(deckRepository.findById(999L)).thenReturn(Optional.empty());
+
+        assertThrows(DeckNotFoundException.class, () -> {
+            deckService.getDeckById(999L);
+        });
+    }
+
+    @Test
+    void addCardToDeck_MissingCard_ShouldThrowCardNotFoundException() {
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+        when(cardRepository.findById(999L)).thenReturn(Optional.empty());
+
+        assertThrows(CardNotFoundException.class, () -> {
+            deckService.addCardToDeck(1L, 999L, 1, "mtg_pro");
         });
     }
 

@@ -7,6 +7,7 @@ import java.util.Optional;
 
 import org.eqdev.server.dto.RegisterUser;
 import org.eqdev.server.dto.response.UserResponse;
+import org.eqdev.server.exception.DuplicateResourceException;
 import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.repository.AppUserRepository;
@@ -54,11 +55,25 @@ class AppUserServiceTest {
         when(userRepository.existsByUsername("mtg_wizard")).thenReturn(true);
         RegisterUser input = new RegisterUser("mtg_wizard", "other@email.com", "pass");
 
-        RuntimeException exception = assertThrows(RuntimeException.class, () -> {
+        DuplicateResourceException exception = assertThrows(DuplicateResourceException.class, () -> {
             userService.registerUser(input);
         });
 
         assertEquals("Username already taken", exception.getMessage());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void registerUser_DuplicateEmail_ShouldThrowDuplicateResourceException() {
+        when(userRepository.existsByUsername("new_wizard")).thenReturn(false);
+        when(userRepository.existsByEmail("wizard@eqdev.org")).thenReturn(true);
+        RegisterUser input = new RegisterUser("new_wizard", "wizard@eqdev.org", "password123");
+
+        DuplicateResourceException exception = assertThrows(DuplicateResourceException.class, () -> {
+            userService.registerUser(input);
+        });
+
+        assertEquals("Email already in use", exception.getMessage());
         verify(userRepository, never()).save(any());
     }
 

@@ -51,7 +51,7 @@ class AppUserGraphQLControllerTest {
 
         graphQlTester.document("""
                 mutation {
-                    registerUser(input: { username: "planeswalker", email: "pw@eqdev.org", password: "secret" }) {
+                    registerUser(input: { username: "planeswalker", email: "pw@eqdev.org", password: "password123" }) {
                         id
                         username
                         email

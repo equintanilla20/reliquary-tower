@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 
 import org.eqdev.server.dto.response.UserInventoryResponse;
+import org.eqdev.server.exception.CardNotFoundException;
+import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.model.Card;
 import org.eqdev.server.model.UserInventory;
@@ -184,5 +186,34 @@ class UserInventoryServiceTest {
 
         assertFalse(removed);
         verify(inventoryRepository, never()).delete(any());
+    }
+
+    @Test
+    void addCardToInventory_MissingUser_ShouldThrowUserNotFoundException() {
+        when(userRepository.findById(999L)).thenReturn(Optional.empty());
+
+        assertThrows(UserNotFoundException.class, () -> {
+            inventoryService.addCardToInventory(999L, 100L, 1, false);
+        });
+    }
+
+    @Test
+    void addCardToInventory_MissingCard_ShouldThrowCardNotFoundException() {
+        when(cardRepository.findCardByCardId(999L)).thenReturn(Optional.empty());
+
+        assertThrows(CardNotFoundException.class, () -> {
+            inventoryService.addCardToInventory(1L, 999L, 1, false);
+        });
+    }
+
+    @Test
+    void updateInventoryQuantity_NewEntryWithMissingCard_ShouldThrowCardNotFoundException() {
+        UserInventoryId missingCardId = new UserInventoryId(1L, 999L, false);
+        when(inventoryRepository.findById(missingCardId)).thenReturn(Optional.empty());
+        when(cardRepository.findCardByCardId(999L)).thenReturn(Optional.empty());
+
+        assertThrows(CardNotFoundException.class, () -> {
+            inventoryService.updateInventoryQuantity(1L, 999L, 2, false);
+        });
     }
 }
