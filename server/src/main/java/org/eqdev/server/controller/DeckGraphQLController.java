@@ -9,12 +9,16 @@ import java.util.stream.Collectors;
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.DeckCardResponse;
 import org.eqdev.server.dto.response.DeckResponse;
+import org.eqdev.server.security.JwtService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckService;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 
@@ -37,9 +41,18 @@ public class DeckGraphQLController {
     }
 
     @QueryMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public List<DeckResponse> allDecks() {
         log.info("GraphQL Query received: allDecks");
         return deckService.allDecks();
+    }
+
+    @QueryMapping
+    @PreAuthorize("isAuthenticated()")
+    public List<DeckResponse> myDecks(@AuthenticationPrincipal Jwt jwt) {
+        Long userId = JwtService.extractUserId(jwt);
+        log.info("GraphQL Query received: myDecks for user ID: {}", userId);
+        return deckService.allDecksForUserId(userId);
     }
 
     @QueryMapping
@@ -55,51 +68,61 @@ public class DeckGraphQLController {
     }
 
     @MutationMapping
+    @PreAuthorize("isAuthenticated()")
     public DeckResponse createDeck(
         @Argument @NotBlank @Size(max = 100) String deckName,
-        @Argument @NotBlank String username
+        @AuthenticationPrincipal Jwt jwt
     ) {
-        log.info("GraphQL Mutation received: createDeck for deck name: {}", deckName);
-        return deckService.createDeck(deckName, username);
+        Long userId = JwtService.extractUserId(jwt);
+        log.info("GraphQL Mutation received: createDeck for deck name: {} by user ID: {}", deckName, userId);
+        return deckService.createDeck(deckName, userId);
     }
 
     @MutationMapping
+    @PreAuthorize("isAuthenticated()")
     public DeckResponse updateDeck(
         @Argument Long deckId,
         @Argument @NotBlank @Size(max = 100) String deckName,
-        @Argument @NotBlank String username,
-        @Argument @Size(max = 2000) String notes
+        @Argument @Size(max = 2000) String notes,
+        @AuthenticationPrincipal Jwt jwt
     ) {
+        Long userId = JwtService.extractUserId(jwt);
         log.info("GraphQL Mutation received: updateDeck for deck ID: {}, new name: {}", deckId, deckName);
-        return deckService.updateDeck(deckId, deckName, username, notes);
+        return deckService.updateDeck(deckId, deckName, userId, notes);
     }
 
     @MutationMapping
-    public boolean deleteDeck(@Argument Long deckId, @Argument @NotBlank String username) {
+    @PreAuthorize("isAuthenticated()")
+    public boolean deleteDeck(@Argument Long deckId, @AuthenticationPrincipal Jwt jwt) {
+        Long userId = JwtService.extractUserId(jwt);
         log.info("GraphQL Mutation received: deleteDeck for deck ID: {}", deckId);
-        return deckService.deleteDeck(deckId, username);
+        return deckService.deleteDeck(deckId, userId);
     }
 
     @MutationMapping
+    @PreAuthorize("isAuthenticated()")
     public DeckResponse addCardToDeck(
         @Argument Long deckId,
         @Argument Long cardId,
         @Argument @Min(1) @Max(999) int quantity,
-        @Argument @NotBlank String username
+        @AuthenticationPrincipal Jwt jwt
     ) {
+        Long userId = JwtService.extractUserId(jwt);
         log.info("GraphQL Mutation received: addCardToDeck for deck ID: {}, card ID: {}, quantity: {}", deckId, cardId, quantity);
-        return deckService.addCardToDeck(deckId, cardId, quantity, username);
+        return deckService.addCardToDeck(deckId, cardId, quantity, userId);
     }
 
     @MutationMapping
+    @PreAuthorize("isAuthenticated()")
     public DeckResponse removeCardFromDeck(
         @Argument Long deckId,
         @Argument Long cardId,
         @Argument @Min(1) @Max(999) int quantity,
-        @Argument @NotBlank String username
+        @AuthenticationPrincipal Jwt jwt
     ) {
+        Long userId = JwtService.extractUserId(jwt);
         log.info("GraphQL Mutation received: removeCardFromDeck for deck ID: {}, card ID: {}, quantity: {}", deckId, cardId, quantity);
-        return deckService.removeCardFromDeck(deckId, cardId, quantity, username);
+        return deckService.removeCardFromDeck(deckId, cardId, quantity, userId);
     }
 
     @BatchMapping(typeName = "DeckCard", field = "card")

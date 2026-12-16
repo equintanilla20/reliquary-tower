@@ -13,6 +13,7 @@ import java.util.Set;
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.DeckCardResponse;
 import org.eqdev.server.dto.response.DeckResponse;
+import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckService;
 import org.junit.jupiter.api.Test;
@@ -83,6 +84,7 @@ class DeckGraphQLControllerTest {
     }
 
     @Test
+    @WithMockJwt(userId = 99L, username = "admin", roles = {"ROLE_ADMIN"})
     void allDecks_WithoutCardSubfield_ShouldNotInvokeCardBatchLoader() {
         DeckResponse deck = new DeckResponse(
             1L, "Mono Red", "mtg_pro", null, null, null,
@@ -111,15 +113,16 @@ class DeckGraphQLControllerTest {
     }
 
     @Test
-    void updateDeck_WithNotes_ShouldForwardNotesArgument() {
+    @WithMockJwt(userId = 1L, username = "mtg_pro")
+    void updateDeck_WithNotes_ShouldUseAuthenticatedUserId() {
         DeckResponse updated = new DeckResponse(
             1L, "Updated Deck", "mtg_pro", null, null, "New notes", List.of()
         );
-        when(deckService.updateDeck(1L, "Updated Deck", "mtg_pro", "New notes")).thenReturn(updated);
+        when(deckService.updateDeck(1L, "Updated Deck", 1L, "New notes")).thenReturn(updated);
 
         graphQlTester.document("""
                 mutation {
-                    updateDeck(deckId: "1", deckName: "Updated Deck", username: "mtg_pro", notes: "New notes") {
+                    updateDeck(deckId: "1", deckName: "Updated Deck", notes: "New notes") {
                         deckName
                         notes
                     }
@@ -128,5 +131,23 @@ class DeckGraphQLControllerTest {
             .execute()
             .path("updateDeck.deckName").entity(String.class).isEqualTo("Updated Deck")
             .path("updateDeck.notes").entity(String.class).isEqualTo("New notes");
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L, username = "mtg_pro")
+    void myDecks_ShouldFetchDecksForAuthenticatedUser() {
+        DeckResponse deck = new DeckResponse(1L, "Dimir Control", "mtg_pro", null, null, null, List.of());
+        when(deckService.allDecksForUserId(1L)).thenReturn(List.of(deck));
+
+        graphQlTester.document("""
+                query {
+                    myDecks {
+                        deckId
+                        deckName
+                    }
+                }
+                """)
+            .execute()
+            .path("myDecks[0].deckName").entity(String.class).isEqualTo("Dimir Control");
     }
 }

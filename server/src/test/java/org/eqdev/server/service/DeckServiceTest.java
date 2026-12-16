@@ -11,6 +11,7 @@ import org.eqdev.server.exception.CardNotFoundException;
 import org.eqdev.server.exception.DeckAccessDeniedException;
 import org.eqdev.server.exception.DeckNotFoundException;
 import org.eqdev.server.model.*;
+import org.eqdev.server.repository.AppUserRepository;
 import org.eqdev.server.repository.CardRepository;
 import org.eqdev.server.repository.DeckRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +30,9 @@ class DeckServiceTest {
     @Mock
     private CardRepository cardRepository;
 
+    @Mock
+    private AppUserRepository appUserRepository;
+
     @InjectMocks
     private DeckService deckService;
 
@@ -39,6 +43,7 @@ class DeckServiceTest {
     @BeforeEach
     void setUp() {
         testUser = new AppUser();
+        testUser.setId(1L);
         testUser.setUsername("mtg_pro");
 
         testDeck = new Deck();
@@ -58,7 +63,7 @@ class DeckServiceTest {
         when(cardRepository.findById(100L)).thenReturn(Optional.of(testCard));
         when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
 
-        DeckResponse result = deckService.addCardToDeck(1L, 100L, 4, "mtg_pro");
+        DeckResponse result = deckService.addCardToDeck(1L, 100L, 4, 1L);
 
         assertEquals("mtg_pro", result.username());
         assertEquals(1, result.cards().size());
@@ -76,7 +81,7 @@ class DeckServiceTest {
         when(cardRepository.findById(100L)).thenReturn(Optional.of(testCard));
         when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
 
-        DeckResponse result = deckService.addCardToDeck(1L, 100L, 3, "mtg_pro");
+        DeckResponse result = deckService.addCardToDeck(1L, 100L, 3, 1L);
 
         assertEquals(1, result.cards().size());
         assertEquals(4, result.cards().get(0).quantity());
@@ -90,7 +95,7 @@ class DeckServiceTest {
         when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
         when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
 
-        DeckResponse result = deckService.removeCardFromDeck(1L, 100L, 1, "mtg_pro");
+        DeckResponse result = deckService.removeCardFromDeck(1L, 100L, 1, 1L);
 
         assertEquals(3, result.cards().get(0).quantity());
     }
@@ -103,7 +108,7 @@ class DeckServiceTest {
         when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
         when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
 
-        DeckResponse result = deckService.removeCardFromDeck(1L, 100L, 1, "mtg_pro");
+        DeckResponse result = deckService.removeCardFromDeck(1L, 100L, 1, 1L);
 
         assertTrue(result.cards().isEmpty());
     }
@@ -113,7 +118,7 @@ class DeckServiceTest {
         when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
 
         assertThrows(DeckAccessDeniedException.class, () -> {
-            deckService.addCardToDeck(1L, 100L, 1, "hacker_user");
+            deckService.addCardToDeck(1L, 100L, 1, 999L);
         });
     }
 
@@ -122,7 +127,7 @@ class DeckServiceTest {
         when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
 
         assertThrows(DeckAccessDeniedException.class, () -> {
-            deckService.deleteDeck(1L, "hacker_user");
+            deckService.deleteDeck(1L, 999L);
         });
         verify(deckRepository, never()).deleteById(any());
     }
@@ -142,7 +147,7 @@ class DeckServiceTest {
         when(cardRepository.findById(999L)).thenReturn(Optional.empty());
 
         assertThrows(CardNotFoundException.class, () -> {
-            deckService.addCardToDeck(1L, 999L, 1, "mtg_pro");
+            deckService.addCardToDeck(1L, 999L, 1, 1L);
         });
     }
 
@@ -151,7 +156,7 @@ class DeckServiceTest {
         when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
         when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
 
-        DeckResponse result = deckService.updateDeck(1L, "Golgari Rock", "mtg_pro", "Sideboard needs Graveyard hate");
+        DeckResponse result = deckService.updateDeck(1L, "Golgari Rock", 1L, "Sideboard needs Graveyard hate");
 
         assertEquals("Golgari Rock", result.deckName());
         assertEquals("Sideboard needs Graveyard hate", result.notes());

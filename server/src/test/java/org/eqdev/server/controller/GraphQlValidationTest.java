@@ -2,10 +2,10 @@ package org.eqdev.server.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import org.eqdev.server.exception.GlobalGraphQlExceptionHandler;
+import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.AppUserService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckService;
@@ -119,10 +119,11 @@ class GraphQlValidationTest {
     }
 
     @Test
+    @WithMockJwt(userId = 1L)
     void createDeck_BlankDeckName_ShouldReturnBadRequest() {
         graphQlTester.document("""
                 mutation {
-                    createDeck(deckName: "  ", username: "mtg_pro") {
+                    createDeck(deckName: "  ") {
                         deckId
                     }
                 }
@@ -137,10 +138,11 @@ class GraphQlValidationTest {
     }
 
     @Test
+    @WithMockJwt(userId = 1L)
     void addCardToDeck_ZeroQuantity_ShouldReturnBadRequest() {
         graphQlTester.document("""
                 mutation {
-                    addCardToDeck(deckId: "1", cardId: "100", quantity: 0, username: "mtg_pro") {
+                    addCardToDeck(deckId: "1", cardId: "100", quantity: 0) {
                         deckId
                     }
                 }
@@ -155,10 +157,11 @@ class GraphQlValidationTest {
     }
 
     @Test
+    @WithMockJwt(userId = 1L)
     void addCardToInventory_NegativeQuantity_ShouldReturnBadRequest() {
         graphQlTester.document("""
                 mutation {
-                    addCardToInventory(userId: "1", cardId: "100", quantity: -5) {
+                    addCardToInventory(cardId: "100", quantity: -5) {
                         cardId
                     }
                 }
@@ -173,10 +176,11 @@ class GraphQlValidationTest {
     }
 
     @Test
+    @WithMockJwt(userId = 1L)
     void updateInventoryQuantity_NegativeQuantity_ShouldReturnBadRequest() {
         graphQlTester.document("""
                 mutation {
-                    updateInventoryQuantity(userId: "1", cardId: "100", quantity: -1) {
+                    updateInventoryQuantity(cardId: "100", quantity: -1) {
                         cardId
                     }
                 }
@@ -195,7 +199,7 @@ class GraphQlValidationTest {
         graphQlTester.document("""
                 mutation {
                     registerUser(input: { username: "ab", email: "not-an-email", password: "short" }) {
-                        id
+                        token
                     }
                 }
                 """)

@@ -9,12 +9,16 @@ import java.util.stream.Collectors;
 
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.UserInventoryResponse;
+import org.eqdev.server.security.JwtService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.UserInventoryService;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 
@@ -35,18 +39,22 @@ public class UserInventoryGraphQLController {
     }
 
     @QueryMapping
-    public List<UserInventoryResponse> userInventory(@Argument Long userId) {
-        log.info("GraphQL Query received: userInventory for user ID: {}", userId);
+    @PreAuthorize("isAuthenticated()")
+    public List<UserInventoryResponse> myInventory(@AuthenticationPrincipal Jwt jwt) {
+        Long userId = JwtService.extractUserId(jwt);
+        log.info("GraphQL Query received: myInventory for user ID: {}", userId);
         return userInventoryService.getUserInventory(userId);
     }
 
     @MutationMapping
+    @PreAuthorize("isAuthenticated()")
     public UserInventoryResponse addCardToInventory(
-        @Argument Long userId,
         @Argument Long cardId,
         @Argument @Min(1) @Max(999) Integer quantity,
-        @Argument Boolean isFoil
+        @Argument Boolean isFoil,
+        @AuthenticationPrincipal Jwt jwt
     ) {
+        Long userId = JwtService.extractUserId(jwt);
         boolean foil = Boolean.TRUE.equals(isFoil);
         log.info("GraphQL Mutation received: addCardToInventory for user ID: {}, card ID: {}, quantity: {}, isFoil: {}",
             userId, cardId, quantity, foil);
@@ -54,12 +62,14 @@ public class UserInventoryGraphQLController {
     }
 
     @MutationMapping
+    @PreAuthorize("isAuthenticated()")
     public Optional<UserInventoryResponse> updateInventoryQuantity(
-        @Argument Long userId,
         @Argument Long cardId,
         @Argument @Min(0) @Max(999) Integer quantity,
-        @Argument Boolean isFoil
+        @Argument Boolean isFoil,
+        @AuthenticationPrincipal Jwt jwt
     ) {
+        Long userId = JwtService.extractUserId(jwt);
         boolean foil = Boolean.TRUE.equals(isFoil);
         log.info("GraphQL Mutation received: updateInventoryQuantity for user ID: {}, card ID: {}, quantity: {}, isFoil: {}",
             userId, cardId, quantity, foil);
@@ -67,12 +77,14 @@ public class UserInventoryGraphQLController {
     }
 
     @MutationMapping
+    @PreAuthorize("isAuthenticated()")
     public boolean removeCardFromInventory(
-        @Argument Long userId,
         @Argument Long cardId,
         @Argument @Min(1) @Max(999) Integer quantity,
-        @Argument Boolean isFoil
+        @Argument Boolean isFoil,
+        @AuthenticationPrincipal Jwt jwt
     ) {
+        Long userId = JwtService.extractUserId(jwt);
         boolean foil = Boolean.TRUE.equals(isFoil);
         log.info("GraphQL Mutation received: removeCardFromInventory for user ID: {}, card ID: {}, quantity: {}, isFoil: {}",
             userId, cardId, quantity, foil);

@@ -19,6 +19,9 @@ public interface DeckRepository extends JpaRepository<Deck, Long>, JpaSpecificat
     Optional<Deck> findById(Long deckId);
 
     @EntityGraph(attributePaths = {"user", "cards"})
+    List<Deck> findByUserId(Long userId);
+
+    @EntityGraph(attributePaths = {"user", "cards"})
     List<Deck> findByUserUsername(String username);
 
     @EntityGraph(attributePaths = {"user", "cards"})

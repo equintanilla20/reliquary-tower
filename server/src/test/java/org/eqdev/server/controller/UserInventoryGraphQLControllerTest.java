@@ -11,6 +11,7 @@ import java.util.Set;
 
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.UserInventoryResponse;
+import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.UserInventoryService;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,8 @@ class UserInventoryGraphQLControllerTest {
     private CardService cardService;
 
     @Test
-    void userInventory_ShouldReturnFlattenedItemsAndBatchLoadCards() {
+    @WithMockJwt(userId = 1L)
+    void myInventory_ShouldReturnFlattenedItemsAndBatchLoadCards() {
         UserInventoryResponse nonFoil = new UserInventoryResponse(1L, 100L, 3, false);
         UserInventoryResponse foil = new UserInventoryResponse(1L, 100L, 1, true);
         CardResponse lotus = new CardResponse(
@@ -45,7 +47,7 @@ class UserInventoryGraphQLControllerTest {
 
         graphQlTester.document("""
                 query {
-                    userInventory(userId: "1") {
+                    myInventory {
                         userId
                         cardId
                         quantity
@@ -57,24 +59,25 @@ class UserInventoryGraphQLControllerTest {
                 }
                 """)
             .execute()
-            .path("userInventory[0].quantity").entity(Integer.class).isEqualTo(3)
-            .path("userInventory[0].isFoil").entity(Boolean.class).isEqualTo(false)
-            .path("userInventory[0].card.cardName").entity(String.class).isEqualTo("Black Lotus")
-            .path("userInventory[1].quantity").entity(Integer.class).isEqualTo(1)
-            .path("userInventory[1].isFoil").entity(Boolean.class).isEqualTo(true)
-            .path("userInventory[1].card.cardName").entity(String.class).isEqualTo("Black Lotus");
+            .path("myInventory[0].quantity").entity(Integer.class).isEqualTo(3)
+            .path("myInventory[0].isFoil").entity(Boolean.class).isEqualTo(false)
+            .path("myInventory[0].card.cardName").entity(String.class).isEqualTo("Black Lotus")
+            .path("myInventory[1].quantity").entity(Integer.class).isEqualTo(1)
+            .path("myInventory[1].isFoil").entity(Boolean.class).isEqualTo(true)
+            .path("myInventory[1].card.cardName").entity(String.class).isEqualTo("Black Lotus");
 
         verify(cardService, times(1)).getCardsByIds(Set.of(100L));
     }
 
     @Test
+    @WithMockJwt(userId = 1L)
     void addCardToInventory_DefaultAndFoil_ShouldReturnSavedItem() {
         UserInventoryResponse saved = new UserInventoryResponse(1L, 100L, 2, true);
         when(userInventoryService.addCardToInventory(1L, 100L, 2, true)).thenReturn(saved);
 
         graphQlTester.document("""
                 mutation {
-                    addCardToInventory(userId: "1", cardId: "100", quantity: 2, isFoil: true) {
+                    addCardToInventory(cardId: "100", quantity: 2, isFoil: true) {
                         userId
                         cardId
                         quantity
@@ -90,12 +93,13 @@ class UserInventoryGraphQLControllerTest {
     }
 
     @Test
+    @WithMockJwt(userId = 1L)
     void updateInventoryQuantity_ZeroQuantity_ShouldReturnNull() {
         when(userInventoryService.updateInventoryQuantity(1L, 100L, 0, false)).thenReturn(Optional.empty());
 
         graphQlTester.document("""
                 mutation {
-                    updateInventoryQuantity(userId: "1", cardId: "100", quantity: 0) {
+                    updateInventoryQuantity(cardId: "100", quantity: 0) {
                         quantity
                     }
                 }
@@ -105,12 +109,13 @@ class UserInventoryGraphQLControllerTest {
     }
 
     @Test
+    @WithMockJwt(userId = 1L)
     void removeCardFromInventory_ShouldReturnBoolean() {
         when(userInventoryService.removeCardFromInventory(1L, 100L, 1, false)).thenReturn(true);
 
         graphQlTester.document("""
                 mutation {
-                    removeCardFromInventory(userId: "1", cardId: "100", quantity: 1)
+                    removeCardFromInventory(cardId: "100", quantity: 1)
                 }
                 """)
             .execute()
