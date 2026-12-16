@@ -6,6 +6,13 @@ type User {
     role: String!
 }
 
+type AuthPayload {
+    token: String!
+    tokenType: String!
+    expiresIn: Int!
+    user: User!
+}
+
 type Card {
     cardId: ID!
     scryfallId: ID
@@ -76,6 +83,11 @@ input RegisterUserInput {
     password: String!
 }
 
+input LoginInput {
+    usernameOrEmail: String!
+    password: String!
+}
+
 input UpdateUserInput {
     username: String
     email: String
@@ -84,10 +96,12 @@ input UpdateUserInput {
 
 # QUERIES
 type Query {
+    me: User!
     allUsers: [User!]!
     userByUsername(username: String!): User
     userByEmail(email: String!): User
     allDecks: [Deck!]!
+    myDecks: [Deck!]!
     allDecksForUser(username: String!): [Deck!]!
     deckById(deckId: ID!): Deck
     allCards(page: Int!, size: Int!): [Card!]!
@@ -100,22 +114,23 @@ type Query {
     cardsByColorIdentity(colorIdentity: String!): [Card!]!
     cardsBySet(set: String!): [Card!]!
     cardsBySetName(setName: String!): [Card!]!
-    userInventory(userId: ID!): [UserInventory!]!
+    myInventory: [UserInventory!]!
 }
 
 # MUTATIONS
 type Mutation {
-    createDeck(deckName: String!, username: String!): Deck!
-    deleteDeck(deckId: ID!, username: String!): Boolean!
-    updateDeck(deckId: ID!, deckName: String!, username: String!, notes: String): Deck!
-    addCardToDeck(deckId: ID!, cardId: ID!, quantity: Int!, username: String!): Deck!
-    removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!, username: String!): Deck!
-    registerUser(input: RegisterUserInput!): User!
-    deleteAccount(id: ID!): Boolean!
+    registerUser(input: RegisterUserInput!): AuthPayload!
+    login(input: LoginInput!): AuthPayload!
     updateUserProfile(input: UpdateUserInput!): User!
-    addCardToInventory(userId: ID!, cardId: ID!, quantity: Int!, isFoil: Boolean = false): UserInventory!
-    updateInventoryQuantity(userId: ID!, cardId: ID!, quantity: Int!, isFoil: Boolean = false): UserInventory
-    removeCardFromInventory(userId: ID!, cardId: ID!, quantity: Int, isFoil: Boolean = false): Boolean!
+    deleteAccount: Boolean!
+    createDeck(deckName: String!): Deck!
+    deleteDeck(deckId: ID!): Boolean!
+    updateDeck(deckId: ID!, deckName: String!, notes: String): Deck!
+    addCardToDeck(deckId: ID!, cardId: ID!, quantity: Int!): Deck!
+    removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!): Deck!
+    addCardToInventory(cardId: ID!, quantity: Int!, isFoil: Boolean = false): UserInventory!
+    updateInventoryQuantity(cardId: ID!, quantity: Int!, isFoil: Boolean = false): UserInventory
+    removeCardFromInventory(cardId: ID!, quantity: Int, isFoil: Boolean = false): Boolean!
 }
 
 # SCHEMA

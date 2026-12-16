@@ -8,7 +8,9 @@ import static org.mockito.Mockito.when;
 import org.eqdev.server.controller.AppUserGraphQLController;
 import org.eqdev.server.controller.DeckGraphQLController;
 import org.eqdev.server.controller.UserInventoryGraphQLController;
+import org.eqdev.server.dto.LoginRequest;
 import org.eqdev.server.dto.RegisterUser;
+import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.AppUserService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckService;
@@ -19,6 +21,7 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({
@@ -27,6 +30,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     UserInventoryGraphQLController.class
 })
 @Import(GlobalGraphQlExceptionHandler.class)
+@TestPropertySource(properties = "logging.level.org.eqdev.server.exception.GlobalGraphQlExceptionHandler=OFF")
 class GlobalGraphQlExceptionHandlerTest {
 
     @Autowired
@@ -65,6 +69,7 @@ class GlobalGraphQlExceptionHandlerTest {
     }
 
     @Test
+    @WithMockJwt(userId = 99L, username = "admin", roles = {"ROLE_ADMIN"})
     void userNotFoundException_ShouldMapToNotFound() {
         when(appUserService.getByUsername("ghost")).thenThrow(new UserNotFoundException("User ghost not found"));
 
@@ -85,13 +90,14 @@ class GlobalGraphQlExceptionHandlerTest {
     }
 
     @Test
+    @WithMockJwt(userId = 1L)
     void cardNotFoundException_ShouldMapToNotFound() {
         when(userInventoryService.addCardToInventory(1L, 999L, 1, false))
             .thenThrow(new CardNotFoundException("Card with ID 999 not found"));
 
         graphQlTester.document("""
                 mutation {
-                    addCardToInventory(userId: "1", cardId: "999", quantity: 1) {
+                    addCardToInventory(cardId: "999", quantity: 1) {
                         cardId
                     }
                 }
@@ -106,13 +112,14 @@ class GlobalGraphQlExceptionHandlerTest {
     }
 
     @Test
+    @WithMockJwt(userId = 2L, username = "intruder")
     void deckAccessDeniedException_ShouldMapToForbidden() {
-        when(deckService.deleteDeck(1L, "intruder"))
+        when(deckService.deleteDeck(1L, 2L))
             .thenThrow(new DeckAccessDeniedException("Unauthorized access to deck 1"));
 
         graphQlTester.document("""
                 mutation {
-                    deleteDeck(deckId: "1", username: "intruder")
+                    deleteDeck(deckId: "1")
                 }
                 """)
             .execute()
@@ -125,6 +132,27 @@ class GlobalGraphQlExceptionHandlerTest {
     }
 
     @Test
+    void invalidCredentialsException_ShouldMapToUnauthorized() {
+        when(appUserService.login(any(LoginRequest.class)))
+            .thenThrow(new InvalidCredentialsException("Invalid username or password"));
+
+        graphQlTester.document("""
+                mutation {
+                    login(input: { usernameOrEmail: "jace", password: "wrong" }) {
+                        token
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.UNAUTHORIZED, errors.get(0).getErrorType());
+                assertEquals("Invalid username or password", errors.get(0).getMessage());
+            });
+    }
+
+    @Test
     void duplicateResourceException_ShouldMapToBadRequest() {
         when(appUserService.registerUser(any(RegisterUser.class)))
             .thenThrow(new DuplicateResourceException("Username already taken"));
@@ -132,7 +160,7 @@ class GlobalGraphQlExceptionHandlerTest {
         graphQlTester.document("""
                 mutation {
                     registerUser(input: { username: "taken", email: "a@b.com", password: "password123" }) {
-                        id
+                        token
                     }
                 }
                 """)
@@ -146,6 +174,7 @@ class GlobalGraphQlExceptionHandlerTest {
     }
 
     @Test
+    @WithMockJwt(userId = 99L, username = "admin", roles = {"ROLE_ADMIN"})
     void unexpectedException_ShouldMapToInternalErrorWithoutLeakingDetails() {
         when(appUserService.getAllUsers())
             .thenThrow(new RuntimeException("JDBC connection failed: jdbc:postgresql://secret-host"));

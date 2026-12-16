@@ -4,6 +4,11 @@ import java.util.stream.Collectors;
 
 import org.springframework.graphql.data.method.annotation.GraphQlExceptionHandler;
 import org.springframework.graphql.execution.ErrorType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 
 import graphql.GraphQLError;
@@ -22,6 +27,42 @@ public class GlobalGraphQlExceptionHandler {
         return GraphqlErrorBuilder.newError(env)
             .errorType(ErrorType.NOT_FOUND)
             .message(ex.getMessage())
+            .build();
+    }
+
+    @GraphQlExceptionHandler
+    public GraphQLError handleInvalidCredentials(InvalidCredentialsException ex, DataFetchingEnvironment env) {
+        log.warn("Authentication failed at {}: {}", env.getExecutionStepInfo().getPath(), ex.getMessage());
+        return GraphqlErrorBuilder.newError(env)
+            .errorType(ErrorType.UNAUTHORIZED)
+            .message(ex.getMessage())
+            .build();
+    }
+
+    @GraphQlExceptionHandler
+    public GraphQLError handleAuthenticationException(AuthenticationException ex, DataFetchingEnvironment env) {
+        log.warn("Unauthenticated request at {}: {}", env.getExecutionStepInfo().getPath(), ex.getMessage());
+        return GraphqlErrorBuilder.newError(env)
+            .errorType(ErrorType.UNAUTHORIZED)
+            .message("Authentication required")
+            .build();
+    }
+
+    @GraphQlExceptionHandler
+    public GraphQLError handleAccessDenied(AccessDeniedException ex, DataFetchingEnvironment env) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        boolean isAnonymous = auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken;
+        if (isAnonymous) {
+            log.warn("Unauthenticated access attempt at {}", env.getExecutionStepInfo().getPath());
+            return GraphqlErrorBuilder.newError(env)
+                .errorType(ErrorType.UNAUTHORIZED)
+                .message("Authentication required")
+                .build();
+        }
+        log.warn("Access denied at {}: {}", env.getExecutionStepInfo().getPath(), ex.getMessage());
+        return GraphqlErrorBuilder.newError(env)
+            .errorType(ErrorType.FORBIDDEN)
+            .message("Access denied")
             .build();
     }
 

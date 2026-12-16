@@ -40,35 +40,42 @@ public class DeckService {
     }
 
     @Transactional(readOnly = true)
+    public List<DeckResponse> allDecksForUserId(Long userId) {
+        return deckRepository.findByUserId(userId).stream()
+            .map(DeckResponse::from)
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<DeckResponse> allDecksForUser(String username) {
         return deckRepository.findByUserUsername(username).stream()
             .map(DeckResponse::from)
             .toList();
     }
 
-    public DeckResponse createDeck(String deckName, String username) {
+    public DeckResponse createDeck(String deckName, Long userId) {
         Deck deck = new Deck();
-        AppUser user = appUserRepository.findByUsername(username)
-            .orElseThrow(() -> new UserNotFoundException("User " + username + " not found"));
+        AppUser user = appUserRepository.findById(userId)
+            .orElseThrow(() -> new UserNotFoundException("User with ID " + userId + " not found"));
         deck.setDeckName(deckName);
         deck.setUser(user);
         return DeckResponse.from(deckRepository.save(deck));
     }
 
-    public boolean deleteDeck(Long deckId, String username) {
+    public boolean deleteDeck(Long deckId, Long userId) {
         Deck deck = findDeckEntityById(deckId);
-        verifyDeckOwnership(deck, username);
+        verifyDeckOwnership(deck, userId);
         deckRepository.deleteById(deckId);
         return true;
     }
 
-    public DeckResponse updateDeck(Long deckId, String deckName, String username) {
-        return updateDeck(deckId, deckName, username, null);
+    public DeckResponse updateDeck(Long deckId, String deckName, Long userId) {
+        return updateDeck(deckId, deckName, userId, null);
     }
 
-    public DeckResponse updateDeck(Long deckId, String deckName, String username, String notes) {
+    public DeckResponse updateDeck(Long deckId, String deckName, Long userId, String notes) {
         Deck deck = findDeckEntityById(deckId);
-        verifyDeckOwnership(deck, username);
+        verifyDeckOwnership(deck, userId);
         deck.setDeckName(deckName);
         if (notes != null) {
             deck.setNotes(notes);
@@ -76,9 +83,9 @@ public class DeckService {
         return DeckResponse.from(deckRepository.save(deck));
     }
 
-    public DeckResponse addCardToDeck(Long deckId, Long cardId, int quantity, String username) {
+    public DeckResponse addCardToDeck(Long deckId, Long cardId, int quantity, Long userId) {
         Deck deck = findDeckEntityById(deckId);
-        verifyDeckOwnership(deck, username);
+        verifyDeckOwnership(deck, userId);
 
         Card card = cardRepository.findById(cardId)
             .orElseThrow(() -> new CardNotFoundException("Card with ID " + cardId + " not found"));
@@ -105,9 +112,9 @@ public class DeckService {
         return DeckResponse.from(deckRepository.save(deck));
     }
 
-    public DeckResponse removeCardFromDeck(Long deckId, Long cardId, int quantityToRemove, String username) {
+    public DeckResponse removeCardFromDeck(Long deckId, Long cardId, int quantityToRemove, Long userId) {
         Deck deck = findDeckEntityById(deckId);
-        verifyDeckOwnership(deck, username);
+        verifyDeckOwnership(deck, userId);
 
         Optional<DeckCard> existing = deck.getDeckCards().stream()
             .filter(dc -> dc.getId().getCardId().equals(cardId))
@@ -139,8 +146,8 @@ public class DeckService {
             .orElseThrow(() -> new DeckNotFoundException("Deck with ID " + deckId + " not found"));
     }
 
-    private void verifyDeckOwnership(Deck deck, String username) {
-        if (!deck.getUser().getUsername().equals(username)) {
+    private void verifyDeckOwnership(Deck deck, Long userId) {
+        if (!deck.getUser().getId().equals(userId)) {
             throw new DeckAccessDeniedException("Unauthorized access to deck " + deck.getDeckId());
         }
     }

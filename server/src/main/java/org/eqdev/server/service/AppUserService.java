@@ -2,13 +2,18 @@ package org.eqdev.server.service;
 
 import java.util.List;
 
+import org.eqdev.server.dto.LoginRequest;
 import org.eqdev.server.dto.RegisterUser;
 import org.eqdev.server.dto.UpdateUserProfile;
+import org.eqdev.server.dto.response.AuthResponse;
 import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.exception.DuplicateResourceException;
+import org.eqdev.server.exception.InvalidCredentialsException;
 import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.repository.AppUserRepository;
+import org.eqdev.server.security.JwtService;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,9 +24,17 @@ import lombok.extern.slf4j.Slf4j;
 @Transactional
 public class AppUserService {
     private final AppUserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
-    public AppUserService(AppUserRepository userRepository) {
+    public AppUserService(
+        AppUserRepository userRepository,
+        PasswordEncoder passwordEncoder,
+        JwtService jwtService
+    ) {
         this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     @Transactional(readOnly = true)
@@ -31,15 +44,29 @@ public class AppUserService {
             .toList();
     }
 
-    public UserResponse registerUser(RegisterUser input) {
+    public AuthResponse registerUser(RegisterUser input) {
         if (userRepository.existsByUsername(input.username())) {
             throw new DuplicateResourceException("Username already taken");
         }
         if (userRepository.existsByEmail(input.email())) {
             throw new DuplicateResourceException("Email already in use");
         }
-        AppUser newUser = new AppUser(input.username(), input.email(), input.password(), "ROLE_USER");
-        return UserResponse.from(userRepository.save(newUser));
+        String encodedPassword = passwordEncoder.encode(input.password());
+        AppUser newUser = new AppUser(input.username(), input.email(), encodedPassword, "ROLE_USER");
+        AppUser savedUser = userRepository.save(newUser);
+        return buildAuthResponse(savedUser);
+    }
+
+    @Transactional(readOnly = true)
+    public AuthResponse login(LoginRequest input) {
+        AppUser user = userRepository.findByUsername(input.usernameOrEmail())
+            .or(() -> userRepository.findByEmail(input.usernameOrEmail()))
+            .orElseThrow(() -> new InvalidCredentialsException("Invalid username or password"));
+
+        if (!passwordEncoder.matches(input.password(), user.getPassword())) {
+            throw new InvalidCredentialsException("Invalid username or password");
+        }
+        return buildAuthResponse(user);
     }
 
     public boolean deleteUserAccount(Long id) {
@@ -50,9 +77,9 @@ public class AppUserService {
         return true;
     }
 
-    public UserResponse updateProfile(UpdateUserProfile input) {
-        AppUser user = userRepository.findByUsername(input.username())
-            .orElseThrow(() -> new UserNotFoundException("User " + input.username() + " not found"));
+    public UserResponse updateProfile(Long userId, UpdateUserProfile input) {
+        AppUser user = userRepository.findById(userId)
+            .orElseThrow(() -> new UserNotFoundException("User with ID " + userId + " not found"));
 
         if (input.username() != null && !input.username().equals(user.getUsername())) {
             if (userRepository.existsByUsername(input.username())) {
@@ -66,11 +93,17 @@ public class AppUserService {
             }
             user.setEmail(input.email());
         }
-
         if (input.password() != null) {
-            user.setPassword(input.password());
+            user.setPassword(passwordEncoder.encode(input.password()));
         }
         return UserResponse.from(userRepository.save(user));
+    }
+
+    @Transactional(readOnly = true)
+    public UserResponse getById(Long userId) {
+        AppUser user = userRepository.findById(userId)
+            .orElseThrow(() -> new UserNotFoundException("User with ID " + userId + " not found"));
+        return UserResponse.from(user);
     }
 
     @Transactional(readOnly = true)
@@ -85,5 +118,10 @@ public class AppUserService {
         AppUser user = userRepository.findByEmail(email)
             .orElseThrow(() -> new UserNotFoundException("User with email " + email + " not found"));
         return UserResponse.from(user);
+    }
+
+    private AuthResponse buildAuthResponse(AppUser user) {
+        String token = jwtService.generateToken(user);
+        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(), UserResponse.from(user));
     }
 }
