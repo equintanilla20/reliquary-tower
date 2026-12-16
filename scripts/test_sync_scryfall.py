@@ -1,0 +1,134 @@
+import json
+import unittest
+
+from scripts.sync_scryfall import (
+    CARD_COLUMNS,
+    iter_parsed_cards,
+    parse_card,
+    rows_to_csv_chunk,
+    should_include_card,
+)
+
+
+def to_dict(row):
+    return dict(zip(CARD_COLUMNS, row))
+
+
+class SyncScryfallTests(unittest.TestCase):
+
+    def test_parse_standard_single_faced_card(self):
+        raw = {
+            "id": "0200a8c5-3293-48d0-a523-ba148680f588",
+            "name": "Dragonback Lancer",
+            "lang": "en",
+            "layout": "normal",
+            "rarity": "common",
+            "type_line": "Creature — Human Soldier",
+            "cmc": 4.0,
+            "colors": ["W"],
+            "color_identity": ["W"],
+            "set": "tdm",
+            "set_name": "Tarkir: Dragonstorm",
+            "keywords": ["Flying", "Mobilize"],
+            "oracle_text": "Flying\nMobilize 1",
+            "legalities": {"standard": "legal", "commander": "legal"},
+            "artist": "Diego Gisbert",
+            "image_uris": {
+                "small": "https://cards.scryfall.io/small/1.jpg",
+                "normal": "https://cards.scryfall.io/normal/1.jpg",
+                "large": "https://cards.scryfall.io/large/1.jpg",
+                "png": "https://cards.scryfall.io/png/1.png",
+                "art_crop": "https://cards.scryfall.io/art_crop/1.jpg",
+                "border_crop": "https://cards.scryfall.io/border_crop/1.jpg",
+            },
+        }
+
+        parsed = to_dict(parse_card(raw))
+        self.assertEqual(parsed["scryfall_id"], "0200a8c5-3293-48d0-a523-ba148680f588")
+        self.assertEqual(parsed["card_name"], "Dragonback Lancer")
+        self.assertEqual(parsed["card_colors"], "W")
+        self.assertEqual(parsed["card_keywords"], "Flying,Mobilize")
+        self.assertEqual(parsed["card_text"], "Flying\nMobilize 1")
+        self.assertEqual(json.loads(parsed["legalities"]), {"standard": "legal", "commander": "legal"})
+        self.assertEqual(parsed["card_image_uri_png"], "https://cards.scryfall.io/png/1.png")
+
+    def test_parse_multi_faced_card_falls_back_to_faces_for_text_colors_and_images(self):
+        raw = {
+            "id": "11111111-2222-3333-4444-555555555555",
+            "name": "Delver of Secrets // Insectile Aberration",
+            "lang": "en",
+            "layout": "transform",
+            "rarity": "common",
+            "cmc": 1.0,
+            "color_identity": ["U"],
+            "set": "isd",
+            "set_name": "Innistrad",
+            "keywords": ["Transform", "Flying"],
+            "legalities": {"legacy": "legal", "commander": "legal"},
+            "artist": "Nils Hamm",
+            "card_faces": [
+                {
+                    "name": "Delver of Secrets",
+                    "type_line": "Creature — Human Wizard",
+                    "oracle_text": "At the beginning of your upkeep, look at the top card of your library.",
+                    "colors": ["U"],
+                    "image_uris": {
+                        "small": "https://cards.scryfall.io/small/front.jpg",
+                        "normal": "https://cards.scryfall.io/normal/front.jpg",
+                        "png": "https://cards.scryfall.io/png/front.png",
+                    },
+                },
+                {
+                    "name": "Insectile Aberration",
+                    "type_line": "Creature — Human Insect",
+                    "oracle_text": "Flying",
+                    "colors": ["U"],
+                    "image_uris": {
+                        "small": "https://cards.scryfall.io/small/back.jpg",
+                    },
+                },
+            ],
+        }
+
+        parsed = to_dict(parse_card(raw))
+        self.assertEqual(parsed["card_type"], "Creature — Human Wizard // Creature — Human Insect")
+        self.assertIn("upkeep", parsed["card_text"])
+        self.assertIn("//", parsed["card_text"])
+        self.assertIn("Flying", parsed["card_text"])
+        self.assertEqual(parsed["card_colors"], "U")
+        self.assertEqual(parsed["card_image_uri_normal"], "https://cards.scryfall.io/normal/front.jpg")
+        self.assertEqual(parsed["card_image_uri_png"], "https://cards.scryfall.io/png/front.png")
+
+    def test_filters_out_tokens_digital_and_non_matching_sets(self):
+        playable = {"id": "1", "name": "Sol Ring", "lang": "en", "layout": "normal", "set": "cmd"}
+        token = {"id": "2", "name": "Soldier", "lang": "en", "layout": "token", "set": "cmd"}
+        digital = {"id": "3", "name": "Alchemy Card", "lang": "en", "layout": "normal", "set": "cmd", "digital": True}
+        wrong_set = {"id": "4", "name": "Bolt", "lang": "en", "layout": "normal", "set": "lea"}
+
+        self.assertFalse(should_include_card(token))
+        self.assertFalse(should_include_card(digital))
+
+        rows = list(iter_parsed_cards([playable, token, digital, wrong_set], allowed_sets={"cmd"}))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(to_dict(rows[0])["card_name"], "Sol Ring")
+
+    def test_csv_chunk_serializes_none_as_empty_and_preserves_newlines(self):
+        raw = {
+            "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            "name": "Sol Ring",
+            "lang": "en",
+            "layout": "normal",
+            "cmc": 1.0,
+            "colors": [],
+            "color_identity": [],
+            "oracle_text": "Line 1\nLine 2",
+            "legalities": {"commander": "legal"},
+        }
+        csv_text = rows_to_csv_chunk([parse_card(raw)])
+        self.assertIn("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", csv_text)
+        self.assertIn('"Line 1\nLine 2"', csv_text)
+        self.assertIn('"{""commander"":""legal""}"', csv_text)
+
+
+if __name__ == "__main__":
+    unittest.main()

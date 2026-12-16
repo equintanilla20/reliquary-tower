@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 @ExtendWith(MockitoExtension.class)
@@ -54,30 +55,23 @@ public class CardServiceTest {
     }
 
     @Test
-    void searchCardsAdvanced_ShouldRemoveDuplicateNames() {
-        Card oculus1 = new Card();
-        oculus1.setCardId(1L);
-        oculus1.setCardName("Abhorrent Oculus");
-        oculus1.setCardSet("DSK");
-
-        Card oculus2 = new Card();
-        oculus2.setCardId(2L);
-        oculus2.setCardName("Abhorrent Oculus");
-        oculus2.setCardSet("PDSK");
+    void searchCardsAdvanced_ShouldDelegateDistinctSpecificationToRepository() {
+        Card oculus = new Card();
+        oculus.setCardId(1L);
+        oculus.setCardName("Abhorrent Oculus");
+        oculus.setCardSet("DSK");
 
         Card ajani = new Card();
         ajani.setCardId(3L);
         ajani.setCardName("Ajani, Caller of the Pride");
 
-        List<Card> mockPrintings = List.of(oculus1, oculus2, ajani);
-
         when(cardRepository.findAll(org.mockito.ArgumentMatchers.<Specification<Card>>any(), any(PageRequest.class)))
-            .thenReturn(new PageImpl<>(mockPrintings));
+            .thenReturn(new PageImpl<>(List.of(oculus, ajani)));
 
         CardFilter filter = new CardFilter(null, null, null, null, null, null, null, null, null);
         List<CardResponse> results = cardService.searchCardsAdvanced(filter, 0, 10);
 
-        assertEquals(2, results.size(), "Should have filtered out the duplicate printing");
+        assertEquals(2, results.size());
         assertEquals("Abhorrent Oculus", results.get(0).cardName());
         assertEquals("Ajani, Caller of the Pride", results.get(1).cardName());
     }
@@ -91,6 +85,26 @@ public class CardServiceTest {
         List<CardResponse> results = cardService.searchCardsAdvanced(filter, 0, 10);
 
         assertEquals(0, results.size());
+    }
+
+    @Test
+    void singleFilterMethods_ShouldUseDatabaseSpecificationsInsteadOfFindAll() {
+        Card dragon = new Card();
+        dragon.setCardId(5L);
+        dragon.setCardName("Shivan Dragon");
+        when(cardRepository.findAll(org.mockito.ArgumentMatchers.<Specification<Card>>any(), any(Sort.class)))
+            .thenReturn(List.of(dragon));
+
+        assertEquals(1, cardService.searchCardsByRarity("rare").size());
+        assertEquals(1, cardService.searchCardsByType("creature").size());
+        assertEquals(1, cardService.searchCardsByColor("R").size());
+        assertEquals(1, cardService.searchCardsByColorIdentity("R").size());
+        assertEquals(1, cardService.searchCardsBySet("fdn").size());
+        assertEquals(1, cardService.searchCardsBySetName("Foundations").size());
+
+        verify(cardRepository, times(6))
+            .findAll(org.mockito.ArgumentMatchers.<Specification<Card>>any(), any(Sort.class));
+        verify(cardRepository, never()).findAll();
     }
 
     @Test
