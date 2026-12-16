@@ -2,7 +2,6 @@ package org.eqdev.server.service;
 
 import java.util.Collection;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class CardService {
+    private static final Sort SORT_BY_CARD_NAME = Sort.by("cardName").ascending();
+
     private final CardRepository cardRepository;
 
     public CardService(CardRepository cardRepository) {
@@ -31,70 +32,25 @@ public class CardService {
     }
 
     public List<CardResponse> allCards(int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("cardName").ascending());
+        Pageable pageable = PageRequest.of(page, size, SORT_BY_CARD_NAME);
         return cardRepository.findAll(pageable).getContent().stream()
             .map(CardResponse::from)
             .toList();
     }
 
     public List<CardResponse> searchCardsByName(String cardName, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("cardName").ascending());
+        Pageable pageable = PageRequest.of(page, size, SORT_BY_CARD_NAME);
         return cardRepository.findByCardNameContainingIgnoreCase(cardName, pageable).stream()
             .map(CardResponse::from)
             .toList();
     }
 
     public List<CardResponse> searchCardsAdvanced(CardFilter filter, int page, int size) {
-        Specification<Card> spec = (root, query, criteriaBuilder) -> criteriaBuilder.conjunction();
+        Specification<Card> filterSpec = CardSpecification.fromFilter(filter);
+        Specification<Card> distinctSpec = CardSpecification.distinctByCardName(filterSpec);
+        Pageable pageable = PageRequest.of(page, size, SORT_BY_CARD_NAME);
 
-        if (filter.cardName() != null) {
-            spec = spec.and(CardSpecification.hasCardName(filter.cardName()));
-        }
-
-        if (filter.cardRarity() != null) {
-            spec = spec.and(CardSpecification.hasCardRarity(filter.cardRarity()));
-        }
-
-        if (filter.cardType() != null) {
-            spec = spec.and(CardSpecification.hasCardType(filter.cardType()));
-        }
-
-        if (filter.cardColors() != null && !filter.cardColors().isEmpty()) {
-            for (String color : filter.cardColors()) {
-                spec = spec.and(CardSpecification.hasCardColors(color));
-            }
-        }
-
-        if (filter.cardSet() != null) {
-            spec = spec.and(CardSpecification.hasCardSet(filter.cardSet()));
-        }
-
-        if (filter.format() != null && filter.status() != null) {
-            spec = spec.and(CardSpecification.isLegalIn(filter.format(), filter.status()));
-        }
-
-        if (filter.cmc() != null) {
-            spec = spec.and((root, query, criteriaBuilder) ->
-                criteriaBuilder.equal(root.get("cmc"), filter.cmc()));
-        }
-
-        if (filter.cardKeywords() != null && !filter.cardKeywords().isEmpty()) {
-            for (String keyword : filter.cardKeywords()) {
-                spec = spec.and(CardSpecification.hasCardKeywords(keyword));
-            }
-        }
-
-        Pageable pageable = PageRequest.of(page, size, Sort.by("cardName").ascending());
-
-        List<Card> allCards = cardRepository.findAll(spec, pageable).getContent();
-        return allCards.stream()
-            .collect(Collectors.toMap(
-                Card::getCardName,
-                card -> card,
-                (existing, replacement) -> existing,
-                LinkedHashMap::new))
-            .values()
-            .stream()
+        return cardRepository.findAll(distinctSpec, pageable).getContent().stream()
             .map(CardResponse::from)
             .toList();
     }
@@ -113,43 +69,37 @@ public class CardService {
     }
 
     public List<CardResponse> searchCardsByRarity(String rarity) {
-        return cardRepository.findAll().stream()
-            .filter(card -> card.getCardRarity() != null && card.getCardRarity().equalsIgnoreCase(rarity))
+        return cardRepository.findAll(CardSpecification.hasCardRarity(rarity), SORT_BY_CARD_NAME).stream()
             .map(CardResponse::from)
             .toList();
     }
 
     public List<CardResponse> searchCardsByType(String type) {
-        return cardRepository.findAll().stream()
-            .filter(card -> card.getCardType() != null && card.getCardType().equalsIgnoreCase(type))
+        return cardRepository.findAll(CardSpecification.hasCardType(type), SORT_BY_CARD_NAME).stream()
             .map(CardResponse::from)
             .toList();
     }
 
     public List<CardResponse> searchCardsByColor(String color) {
-        return cardRepository.findAll().stream()
-            .filter(card -> card.getCardColors() != null && card.getCardColors().toLowerCase().contains(color.toLowerCase()))
+        return cardRepository.findAll(CardSpecification.hasCardColors(color), SORT_BY_CARD_NAME).stream()
             .map(CardResponse::from)
             .toList();
     }
 
     public List<CardResponse> searchCardsByColorIdentity(String colorIdentity) {
-        return cardRepository.findAll().stream()
-            .filter(card -> card.getCardColorIdentity() != null && card.getCardColorIdentity().toLowerCase().contains(colorIdentity.toLowerCase()))
+        return cardRepository.findAll(CardSpecification.hasCardColorIdentity(colorIdentity), SORT_BY_CARD_NAME).stream()
             .map(CardResponse::from)
             .toList();
     }
 
     public List<CardResponse> searchCardsBySet(String set) {
-        return cardRepository.findAll().stream()
-            .filter(card -> card.getCardSet() != null && card.getCardSet().equalsIgnoreCase(set))
+        return cardRepository.findAll(CardSpecification.hasCardSet(set), SORT_BY_CARD_NAME).stream()
             .map(CardResponse::from)
             .toList();
     }
 
     public List<CardResponse> searchCardsBySetName(String setName) {
-        return cardRepository.findAll().stream()
-            .filter(card -> card.getCardSetName() != null && card.getCardSetName().equalsIgnoreCase(setName))
+        return cardRepository.findAll(CardSpecification.hasCardSetName(setName), SORT_BY_CARD_NAME).stream()
             .map(CardResponse::from)
             .toList();
     }
