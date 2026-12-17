@@ -429,6 +429,111 @@ class PostgresIntegrationTest {
         assertEquals("Lightning Bolt", violations.get(0).get("cardName"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void deckOwnershipAndDeckStats_ShouldWorkEndToEndAgainstPostgres() {
+        Card boltLea = cardRepository.save(buildCard(
+            "Lightning Bolt", "common", "Instant", 1.0, "R", "R", "lea", "Alpha",
+            Map.of("commander", "legal")
+        ));
+        Card boltM11 = cardRepository.save(buildCard(
+            "Lightning Bolt", "common", "Instant", 1.0, "R", "R", "m11", "Magic 2011",
+            Map.of("commander", "legal")
+        ));
+        Card mountain = cardRepository.save(buildCard(
+            "Mountain", "common", "Basic Land — Mountain", 0.0, null, "R", "fdn", "Foundations",
+            Map.of("commander", "legal")
+        ));
+        Card solRing = cardRepository.save(buildCard(
+            "Sol Ring", "uncommon", "Artifact", 1.0, null, null, "cmd", "Commander",
+            Map.of("commander", "legal")
+        ));
+
+        Map<String, Object> registerResp = executeGraphQl("""
+            mutation {
+                registerUser(input: { username: "stats_mage", email: "stats_mage@example.com", password: "password123" }) {
+                    token
+                }
+            }
+            """, null);
+        String token = (String) ((Map<String, Object>) ((Map<String, Object>) registerResp.get("data")).get("registerUser")).get("token");
+
+        Map<String, Object> createResp = executeGraphQl("""
+            mutation {
+                createDeck(deckName: "Red Deck", format: STANDARD) { deckId }
+            }
+            """, token);
+        String deckId = (String) ((Map<String, Object>) ((Map<String, Object>) createResp.get("data")).get("createDeck")).get("deckId");
+
+        // Deck uses boltLea (4), mountain (2), solRing (1) -> 7 needed
+        executeGraphQl("""
+            mutation {
+                b: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 4, zone: MAINBOARD) { deckId }
+                m: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 2, zone: MAINBOARD) { deckId }
+                s: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: MAINBOARD) { deckId }
+            }
+            """.formatted(deckId, boltLea.getCardId(), deckId, mountain.getCardId(), deckId, solRing.getCardId()), token);
+
+        // User owns 2x boltM11 (different printing) + 1x boltLea foil = 3 Bolts total, plus 5x solRing
+        executeGraphQl("""
+            mutation {
+                alt: addCardToInventory(cardId: "%d", quantity: 2, isFoil: false) { quantity }
+                exactFoil: addCardToInventory(cardId: "%d", quantity: 1, isFoil: true) { quantity }
+                rings: addCardToInventory(cardId: "%d", quantity: 5, isFoil: false) { quantity }
+            }
+            """.formatted(boltM11.getCardId(), boltLea.getCardId(), solRing.getCardId()), token);
+
+        Map<String, Object> ownershipResp = executeGraphQl("""
+            query {
+                deckOwnership(deckId: "%s") {
+                    totalNeeded
+                    totalOwned
+                    totalMissing
+                    completionPercent
+                    cards {
+                        cardName
+                        needed
+                        ownedAnyPrinting
+                        ownedExactPrinting
+                        missing
+                    }
+                }
+            }
+            """.formatted(deckId), token);
+        Map<String, Object> ownership = (Map<String, Object>) ((Map<String, Object>) ownershipResp.get("data")).get("deckOwnership");
+        assertEquals(7, ownership.get("totalNeeded"));
+        assertEquals(4, ownership.get("totalOwned")); // 3 Bolts + 1 Sol Ring (capped)
+        assertEquals(3, ownership.get("totalMissing")); // 1 Bolt + 2 Mountains
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) ownership.get("cards");
+        Map<String, Object> boltRow = rows.stream()
+            .filter(r -> "Lightning Bolt".equals(r.get("cardName")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(3, boltRow.get("ownedAnyPrinting"));
+        assertEquals(1, boltRow.get("ownedExactPrinting"));
+        assertEquals(1, boltRow.get("missing"));
+
+        // Public deckStats query (no auth header)
+        Map<String, Object> statsResp = executeGraphQl("""
+            query {
+                deckStats(deckId: "%s") {
+                    mainboardCount
+                    averageCmc
+                    manaCurve { cmc count }
+                    colorDistribution { color count }
+                    typeBreakdown { type count }
+                }
+            }
+            """.formatted(deckId), null);
+        Map<String, Object> stats = (Map<String, Object>) ((Map<String, Object>) statsResp.get("data")).get("deckStats");
+        assertEquals(7, stats.get("mainboardCount"));
+        assertEquals(1.0, ((Number) stats.get("averageCmc")).doubleValue(), 0.001);
+        List<Map<String, Object>> curve = (List<Map<String, Object>>) stats.get("manaCurve");
+        assertEquals(1, curve.size());
+        assertEquals(1, curve.get(0).get("cmc"));
+        assertEquals(5, curve.get(0).get("count")); // 4 Bolts + 1 Sol Ring (2 Mountains excluded)
+    }
+
     private Map<String, Object> executeGraphQl(String query, String bearerToken) {
         RestClient.RequestBodySpec req = restClient.post()
             .uri("/graphql")

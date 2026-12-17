@@ -8,12 +8,15 @@ import java.util.stream.Collectors;
 
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.DeckCardResponse;
+import org.eqdev.server.dto.response.DeckOwnershipSummaryResponse;
 import org.eqdev.server.dto.response.DeckResponse;
+import org.eqdev.server.dto.response.DeckStatsResponse;
 import org.eqdev.server.dto.response.DeckValidationResponse;
 import org.eqdev.server.model.DeckFormat;
 import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.security.JwtService;
 import org.eqdev.server.service.CardService;
+import org.eqdev.server.service.DeckAnalyticsService;
 import org.eqdev.server.service.DeckService;
 import org.eqdev.server.service.DeckValidationService;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -39,15 +42,18 @@ public class DeckGraphQLController {
     private final DeckService deckService;
     private final CardService cardService;
     private final DeckValidationService deckValidationService;
+    private final DeckAnalyticsService deckAnalyticsService;
 
     public DeckGraphQLController(
         DeckService deckService,
         CardService cardService,
-        DeckValidationService deckValidationService
+        DeckValidationService deckValidationService,
+        DeckAnalyticsService deckAnalyticsService
     ) {
         this.deckService = deckService;
         this.cardService = cardService;
         this.deckValidationService = deckValidationService;
+        this.deckAnalyticsService = deckAnalyticsService;
     }
 
     @QueryMapping
@@ -75,6 +81,23 @@ public class DeckGraphQLController {
     public DeckValidationResponse validateDeck(@Argument Long deckId) {
         log.info("GraphQL Query received: validateDeck for deck ID: {}", deckId);
         return deckValidationService.validateDeck(deckId);
+    }
+
+    @QueryMapping
+    @PreAuthorize("isAuthenticated()")
+    public DeckOwnershipSummaryResponse deckOwnership(
+        @Argument Long deckId,
+        @AuthenticationPrincipal Jwt jwt
+    ) {
+        Long userId = JwtService.extractUserId(jwt);
+        log.info("GraphQL Query received: deckOwnership for deck ID: {} by user ID: {}", deckId, userId);
+        return deckAnalyticsService.getDeckOwnership(deckId, userId);
+    }
+
+    @QueryMapping
+    public DeckStatsResponse deckStats(@Argument Long deckId) {
+        log.info("GraphQL Query received: deckStats for deck ID: {}", deckId);
+        return deckAnalyticsService.getDeckStats(deckId);
     }
 
     @QueryMapping

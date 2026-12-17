@@ -11,15 +11,22 @@ import java.util.Map;
 import java.util.Set;
 
 import org.eqdev.server.dto.response.CardResponse;
+import org.eqdev.server.dto.response.ColorCountResponse;
+import org.eqdev.server.dto.response.DeckCardOwnershipResponse;
 import org.eqdev.server.dto.response.DeckCardResponse;
+import org.eqdev.server.dto.response.DeckOwnershipSummaryResponse;
 import org.eqdev.server.dto.response.DeckResponse;
+import org.eqdev.server.dto.response.DeckStatsResponse;
 import org.eqdev.server.dto.response.DeckValidationResponse;
 import org.eqdev.server.dto.response.DeckViolationResponse;
+import org.eqdev.server.dto.response.ManaCurveBucketResponse;
+import org.eqdev.server.dto.response.TypeCountResponse;
 import org.eqdev.server.dto.response.ViolationCode;
 import org.eqdev.server.model.DeckFormat;
 import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.CardService;
+import org.eqdev.server.service.DeckAnalyticsService;
 import org.eqdev.server.service.DeckService;
 import org.eqdev.server.service.DeckValidationService;
 import org.junit.jupiter.api.Test;
@@ -42,6 +49,9 @@ class DeckGraphQLControllerTest {
 
     @MockitoBean
     private DeckValidationService deckValidationService;
+
+    @MockitoBean
+    private DeckAnalyticsService deckAnalyticsService;
 
     @Test
     void deckById_WithNestedCardDetailsAcrossZones_ShouldBatchLoadCardsInSingleCall() {
@@ -310,5 +320,73 @@ class DeckGraphQLControllerTest {
             .path("validateDeck.violations[0].code").entity(ViolationCode.class).isEqualTo(ViolationCode.DECK_SIZE_TOO_SMALL)
             .path("validateDeck.violations[1].code").entity(ViolationCode.class).isEqualTo(ViolationCode.COLOR_IDENTITY_VIOLATION)
             .path("validateDeck.violations[1].cardName").entity(String.class).isEqualTo("Lightning Bolt");
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L, username = "mtg_pro")
+    void deckOwnership_ShouldReturnSummaryForAuthenticatedUser() {
+        DeckOwnershipSummaryResponse ownership = new DeckOwnershipSummaryResponse(
+            4,
+            2,
+            2,
+            50.0,
+            List.of(new DeckCardOwnershipResponse(100L, "Lightning Bolt", DeckZone.MAINBOARD, 4, 2, 1, 2))
+        );
+        when(deckAnalyticsService.getDeckOwnership(1L, 1L)).thenReturn(ownership);
+
+        graphQlTester.document("""
+                query {
+                    deckOwnership(deckId: "1") {
+                        totalNeeded
+                        totalOwned
+                        totalMissing
+                        completionPercent
+                        cards {
+                            cardId
+                            cardName
+                            zone
+                            needed
+                            ownedAnyPrinting
+                            ownedExactPrinting
+                            missing
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("deckOwnership.totalNeeded").entity(Integer.class).isEqualTo(4)
+            .path("deckOwnership.totalOwned").entity(Integer.class).isEqualTo(2)
+            .path("deckOwnership.completionPercent").entity(Double.class).isEqualTo(50.0)
+            .path("deckOwnership.cards[0].ownedAnyPrinting").entity(Integer.class).isEqualTo(2)
+            .path("deckOwnership.cards[0].ownedExactPrinting").entity(Integer.class).isEqualTo(1);
+    }
+
+    @Test
+    void deckStats_ShouldReturnAnalyticsBreakdown() {
+        DeckStatsResponse stats = new DeckStatsResponse(
+            59, 0, 1, 2, 2.5,
+            List.of(new ManaCurveBucketResponse(1, 10), new ManaCurveBucketResponse(2, 12)),
+            List.of(new ColorCountResponse("W", 0), new ColorCountResponse("R", 22)),
+            List.of(new TypeCountResponse("Instant", 12), new TypeCountResponse("Land", 24))
+        );
+        when(deckAnalyticsService.getDeckStats(1L)).thenReturn(stats);
+
+        graphQlTester.document("""
+                query {
+                    deckStats(deckId: "1") {
+                        mainboardCount
+                        commanderCount
+                        averageCmc
+                        manaCurve { cmc count }
+                        colorDistribution { color count }
+                        typeBreakdown { type count }
+                    }
+                }
+                """)
+            .execute()
+            .path("deckStats.mainboardCount").entity(Integer.class).isEqualTo(59)
+            .path("deckStats.averageCmc").entity(Double.class).isEqualTo(2.5)
+            .path("deckStats.manaCurve[0].cmc").entity(Integer.class).isEqualTo(1)
+            .path("deckStats.typeBreakdown[0].type").entity(String.class).isEqualTo("Instant");
     }
 }

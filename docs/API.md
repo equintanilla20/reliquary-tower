@@ -72,8 +72,8 @@ Authorization: Bearer <token>
 
 | Access Level | Operations |
 | :--- | :--- |
-| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `deckById`, `validateDeck`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
-| **Authenticated** (`ROLE_USER` or `ROLE_ADMIN`) | **Queries:** `me`, `myDecks`, `myInventory`<br>**Mutations:** `updateUserProfile`, `deleteAccount`, `createDeck`, `addCardToInventory`, `updateInventoryQuantity`, `removeCardFromInventory` |
+| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `deckById`, `validateDeck`, `deckStats`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
+| **Authenticated** (`ROLE_USER` or `ROLE_ADMIN`) | **Queries:** `me`, `myDecks`, `myInventory`, `deckOwnership`<br>**Mutations:** `updateUserProfile`, `deleteAccount`, `createDeck`, `addCardToInventory`, `updateInventoryQuantity`, `removeCardFromInventory` |
 | **Authenticated + Resource Owner** | **Mutations:** `updateDeck`, `deleteDeck`, `addCardToDeck`, `removeCardFromDeck`, `moveCardZone`, `changeDeckCardPrinting` |
 | **Admin Only** (`ROLE_ADMIN`) | **Queries:** `allUsers`, `userByUsername`, `userByEmail`, `allDecks` |
 
@@ -140,6 +140,13 @@ GraphQL application errors are returned with **HTTP `200`** and a standard Graph
 - **`MAYBEBOARD`** cards are counted in `maybeboardCount` but excluded from deck size, copy-limit, color identity, and format legality checks.
 - **Copy limits** sum across `MAINBOARD + SIDEBOARD + COMMANDER` grouped by case-insensitive `cardName` (so different printings of the same card count together). Basic lands (`Basic` + `Land` in `cardType`) and oracle-text exemptions (`"a deck can have any number of cards named"` such as *Hare Apparent*, or `"a deck can have up to <N> cards named"` such as *Seven Dwarves* / *Nazgûl*) are automatically honored.
 - **`ViolationCode` values:** `DECK_SIZE_TOO_SMALL`, `DECK_SIZE_TOO_LARGE`, `SIDEBOARD_TOO_LARGE`, `ZONE_NOT_ALLOWED`, `COPY_LIMIT_EXCEEDED`, `CARD_BANNED`, `CARD_NOT_LEGAL`, `COMMANDER_REQUIRED`, `INVALID_COMMANDER_COUNT`, `INVALID_COMMANDER_TYPE`, `INVALID_COMMANDER_PAIRING`, `COLOR_IDENTITY_VIOLATION`.
+
+### `DeckOwnershipSummary` & `DeckStats`
+- **`DeckOwnershipSummary`:** Compares all playable zones (`COMMANDER + MAINBOARD + SIDEBOARD`, excluding `MAYBEBOARD`) against the authenticated user's inventory. Summary totals (`totalOwned`, `totalMissing`, `completionPercent`) count **any printing and finish** (foil + non-foil combined across sets) capped at `needed` per card name so extra copies never push completion above `100.0`. Per-row `DeckCardOwnership` exposes both `ownedAnyPrinting` and `ownedExactPrinting`, allocating owned copies across zones in `COMMANDER -> MAINBOARD -> SIDEBOARD` order so `sum(row.missing) == totalMissing`.
+- **`DeckStats`:** Reports all 4 zone counts, plus analytics over **`COMMANDER + MAINBOARD`** (excluding `SIDEBOARD` and `MAYBEBOARD`):
+  - `manaCurve` & `averageCmc` exclude cards whose front face is a `Land`.
+  - `colorDistribution` counts non-land `cardColors` across fixed `W, U, B, R, G, C` buckets (multicolor spells increment each matching color; colorless spells increment `C`).
+  - `typeBreakdown` counts `Creature`, `Instant`, `Sorcery`, `Artifact`, `Enchantment`, `Planeswalker`, `Land`, and `Battle` on each card's front face (dual-type cards increment each matching type; non-zero types returned in canonical order).
 
 ### `UserInventory`
 - Flattened structure keyed uniquely by **`(userId, cardId, isFoil)`**. A user can hold separate non-foil (`isFoil: false`) and foil (`isFoil: true`) rows for the same `cardId`.
@@ -219,6 +226,8 @@ All card queries are **public** and sorted by `cardName` ascending.
 | `myDecks` | Authenticated | None | `[Deck!]!`. Returns all decks owned by the authenticated user. |
 | `deckById(deckId: ID!)` | Public | `deckId`: numeric ID | `Deck`. Returns the deck with its `cards`. Throws `NOT_FOUND` if the deck does not exist. |
 | `validateDeck(deckId: ID!)` | Public | `deckId`: numeric ID | `DeckValidationResult!`. Evaluates the deck against its `DeckFormat` rules (`CASUAL`: always valid; `STANDARD`: `>= 60` mainboard, `<= 15` sideboard, no commander zone, 4-copy limit, `"standard"` legality; `COMMANDER`: 1 commander or 2 generic `Partner` commanders, Legendary Creature or `"can be your commander"`, exact 100 across `COMMANDER + MAINBOARD`, no sideboard, singleton, color identity subset, `"commander"` legality). Throws `NOT_FOUND` if the deck does not exist. |
+| `deckOwnership(deckId: ID!)` | Authenticated | `deckId`: numeric ID | `DeckOwnershipSummary!`. Compares any deck (own or public) against the authenticated user's inventory. Excludes `MAYBEBOARD`; counts any printing/finish in summary totals while returning `ownedExactPrinting` per row. Throws `NOT_FOUND` if the deck does not exist. |
+| `deckStats(deckId: ID!)` | Public | `deckId`: numeric ID | `DeckStats!`. Returns zone counts, non-land mana curve, average non-land CMC, WUBRG+C non-land color distribution, and front-face card type breakdown across `COMMANDER + MAINBOARD`. Throws `NOT_FOUND` if the deck does not exist. |
 | `allDecksForUser(username: String!)` | Public | `username`: non-blank | `[Deck!]!`. Returns all decks belonging to `username` (empty list if none). |
 | `allDecks` | Admin | None | `[Deck!]!`. Returns every deck across all users. |
 
@@ -467,6 +476,36 @@ query ValidateDeck($deckId: ID!) {
       cardName
       zone
     }
+  }
+}
+```
+
+```graphql
+query DeckOwnershipAndStats($deckId: ID!) {
+  deckOwnership(deckId: $deckId) {
+    totalNeeded
+    totalOwned
+    totalMissing
+    completionPercent
+    cards {
+      cardId
+      cardName
+      zone
+      needed
+      ownedAnyPrinting
+      ownedExactPrinting
+      missing
+    }
+  }
+  deckStats(deckId: $deckId) {
+    mainboardCount
+    sideboardCount
+    commanderCount
+    maybeboardCount
+    averageCmc
+    manaCurve { cmc count }
+    colorDistribution { color count }
+    typeBreakdown { type count }
   }
 }
 ```
