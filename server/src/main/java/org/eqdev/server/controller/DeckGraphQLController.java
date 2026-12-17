@@ -9,6 +9,8 @@ import java.util.stream.Collectors;
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.DeckCardResponse;
 import org.eqdev.server.dto.response.DeckResponse;
+import org.eqdev.server.model.DeckFormat;
+import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.security.JwtService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckService;
@@ -71,11 +73,14 @@ public class DeckGraphQLController {
     @PreAuthorize("isAuthenticated()")
     public DeckResponse createDeck(
         @Argument @NotBlank @Size(max = 100) String deckName,
+        @Argument DeckFormat format,
         @AuthenticationPrincipal Jwt jwt
     ) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Mutation received: createDeck for deck name: {} by user ID: {}", deckName, userId);
-        return deckService.createDeck(deckName, userId);
+        DeckFormat effectiveFormat = format != null ? format : DeckFormat.CASUAL;
+        log.info("GraphQL Mutation received: createDeck for deck name: {}, format: {} by user ID: {}",
+            deckName, effectiveFormat, userId);
+        return deckService.createDeck(deckName, userId, effectiveFormat);
     }
 
     @MutationMapping
@@ -83,12 +88,14 @@ public class DeckGraphQLController {
     public DeckResponse updateDeck(
         @Argument Long deckId,
         @Argument @NotBlank @Size(max = 100) String deckName,
+        @Argument DeckFormat format,
         @Argument @Size(max = 2000) String notes,
         @AuthenticationPrincipal Jwt jwt
     ) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Mutation received: updateDeck for deck ID: {}, new name: {}", deckId, deckName);
-        return deckService.updateDeck(deckId, deckName, userId, notes);
+        log.info("GraphQL Mutation received: updateDeck for deck ID: {}, new name: {}, format: {}",
+            deckId, deckName, format);
+        return deckService.updateDeck(deckId, deckName, userId, format, notes);
     }
 
     @MutationMapping
@@ -105,11 +112,14 @@ public class DeckGraphQLController {
         @Argument Long deckId,
         @Argument Long cardId,
         @Argument @Min(1) @Max(999) int quantity,
+        @Argument DeckZone zone,
         @AuthenticationPrincipal Jwt jwt
     ) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Mutation received: addCardToDeck for deck ID: {}, card ID: {}, quantity: {}", deckId, cardId, quantity);
-        return deckService.addCardToDeck(deckId, cardId, quantity, userId);
+        DeckZone targetZone = zone != null ? zone : DeckZone.MAINBOARD;
+        log.info("GraphQL Mutation received: addCardToDeck for deck ID: {}, card ID: {}, quantity: {}, zone: {}",
+            deckId, cardId, quantity, targetZone);
+        return deckService.addCardToDeck(deckId, cardId, quantity, targetZone, userId);
     }
 
     @MutationMapping
@@ -118,11 +128,47 @@ public class DeckGraphQLController {
         @Argument Long deckId,
         @Argument Long cardId,
         @Argument @Min(1) @Max(999) int quantity,
+        @Argument DeckZone zone,
         @AuthenticationPrincipal Jwt jwt
     ) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Mutation received: removeCardFromDeck for deck ID: {}, card ID: {}, quantity: {}", deckId, cardId, quantity);
-        return deckService.removeCardFromDeck(deckId, cardId, quantity, userId);
+        DeckZone targetZone = zone != null ? zone : DeckZone.MAINBOARD;
+        log.info("GraphQL Mutation received: removeCardFromDeck for deck ID: {}, card ID: {}, quantity: {}, zone: {}",
+            deckId, cardId, quantity, targetZone);
+        return deckService.removeCardFromDeck(deckId, cardId, quantity, targetZone, userId);
+    }
+
+    @MutationMapping
+    @PreAuthorize("isAuthenticated()")
+    public DeckResponse moveCardZone(
+        @Argument Long deckId,
+        @Argument Long cardId,
+        @Argument DeckZone fromZone,
+        @Argument DeckZone toZone,
+        @Argument @Min(1) @Max(999) Integer quantity,
+        @AuthenticationPrincipal Jwt jwt
+    ) {
+        Long userId = JwtService.extractUserId(jwt);
+        log.info("GraphQL Mutation received: moveCardZone for deck ID: {}, card ID: {}, {} -> {}, quantity: {}",
+            deckId, cardId, fromZone, toZone, quantity);
+        return deckService.moveCardZone(deckId, cardId, fromZone, toZone, quantity, userId);
+    }
+
+    @MutationMapping
+    @PreAuthorize("isAuthenticated()")
+    public DeckResponse changeDeckCardPrinting(
+        @Argument Long deckId,
+        @Argument Long oldCardId,
+        @Argument Long newCardId,
+        @Argument DeckZone zone,
+        @Argument @Min(1) @Max(999) Integer quantity,
+        @AuthenticationPrincipal Jwt jwt
+    ) {
+        Long userId = JwtService.extractUserId(jwt);
+        DeckZone targetZone = zone != null ? zone : DeckZone.MAINBOARD;
+        log.info("GraphQL Mutation received: changeDeckCardPrinting for deck ID: {}, {} -> {}, zone: {}, quantity: {}",
+            deckId, oldCardId, newCardId, targetZone, quantity);
+        return deckService.changeDeckCardPrinting(deckId, oldCardId, newCardId, targetZone, quantity, userId);
     }
 
     @BatchMapping(typeName = "DeckCard", field = "card")

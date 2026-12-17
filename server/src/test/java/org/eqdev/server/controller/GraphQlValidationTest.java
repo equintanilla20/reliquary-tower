@@ -215,4 +215,60 @@ class GraphQlValidationTest {
             });
         verifyNoInteractions(appUserService);
     }
+
+    @Test
+    void cardPrintings_BlankCardName_ShouldReturnBadRequest() {
+        graphQlTester.document("""
+                query {
+                    cardPrintings(cardName: "   ") {
+                        cardId
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.BAD_REQUEST, errors.get(0).getErrorType());
+            });
+        verifyNoInteractions(cardService);
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L)
+    void moveCardZone_ZeroQuantity_ShouldReturnBadRequest() {
+        graphQlTester.document("""
+                mutation {
+                    moveCardZone(deckId: "1", cardId: "100", fromZone: MAINBOARD, toZone: SIDEBOARD, quantity: 0) {
+                        deckId
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.BAD_REQUEST, errors.get(0).getErrorType());
+            });
+        verifyNoInteractions(deckService);
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L)
+    void changeDeckCardPrinting_ZeroQuantity_ShouldReturnBadRequest() {
+        graphQlTester.document("""
+                mutation {
+                    changeDeckCardPrinting(deckId: "1", oldCardId: "100", newCardId: "200", quantity: 0) {
+                        deckId
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.BAD_REQUEST, errors.get(0).getErrorType());
+            });
+        verifyNoInteractions(deckService);
+    }
 }

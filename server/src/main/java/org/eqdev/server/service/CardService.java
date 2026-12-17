@@ -59,6 +59,12 @@ public class CardService {
         return cardRepository.findCardByCardId(cardId).map(CardResponse::from);
     }
 
+    public List<CardResponse> getCardPrintings(String cardName) {
+        return cardRepository.findAllPrintingsByCardName(cardName).stream()
+            .map(CardResponse::from)
+            .toList();
+    }
+
     public Map<Long, CardResponse> getCardsByIds(Collection<Long> cardIds) {
         if (cardIds == null || cardIds.isEmpty()) {
             return Collections.emptyMap();

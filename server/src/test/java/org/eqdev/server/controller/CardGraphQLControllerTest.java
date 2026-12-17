@@ -82,4 +82,34 @@ class CardGraphQLControllerTest {
             .path("cardByCardId.cardName").entity(String.class).isEqualTo("Lightning Bolt")
             .path("cardByCardId.cardSet").entity(String.class).isEqualTo("lea");
     }
+
+    @Test
+    void cardPrintings_ShouldReturnAllPrintingsForCardName() {
+        CardResponse cmdRing = new CardResponse(
+            10L, null, "Sol Ring", "uncommon", "Artifact", 1.0,
+            null, null, "cmd", "Commander", null, null, List.of(), "Mike Bierek", null, null, null, null, null, null
+        );
+        CardResponse leaRing = new CardResponse(
+            11L, null, "Sol Ring", "uncommon", "Artifact", 1.0,
+            null, null, "lea", "Alpha", null, null, List.of(), "Mark Tedin", null, null, null, null, null, null
+        );
+        when(cardService.getCardPrintings("Sol Ring")).thenReturn(List.of(cmdRing, leaRing));
+
+        graphQlTester.document("""
+                query {
+                    cardPrintings(cardName: "Sol Ring") {
+                        cardId
+                        cardSet
+                        artist
+                    }
+                }
+                """)
+            .execute()
+            .path("cardPrintings[0].cardId").entity(String.class).isEqualTo("10")
+            .path("cardPrintings[0].cardSet").entity(String.class).isEqualTo("cmd")
+            .path("cardPrintings[1].cardId").entity(String.class).isEqualTo("11")
+            .path("cardPrintings[1].cardSet").entity(String.class).isEqualTo("lea");
+
+        verify(cardService).getCardPrintings("Sol Ring");
+    }
 }

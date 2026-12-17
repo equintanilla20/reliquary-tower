@@ -12,6 +12,8 @@ import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -32,6 +34,10 @@ public class Deck {
 
     @Column(name = "deck_name", nullable = false)
     private String deckName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "format", nullable = false, length = 32)
+    private DeckFormat format = DeckFormat.CASUAL;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
@@ -55,6 +61,7 @@ public class Deck {
     // Getters
     public Long getDeckId() { return deckId; }
     public String getDeckName() { return deckName; }
+    public DeckFormat getFormat() { return format; }
     public AppUser getUser() { return user; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
@@ -64,6 +71,7 @@ public class Deck {
     // Setters
     public void setDeckId(Long deckId) { this.deckId = deckId; }
     public void setDeckName(String deckName) { this.deckName = deckName; }
+    public void setFormat(DeckFormat format) { this.format = format != null ? format : DeckFormat.CASUAL; }
     public void setUser(AppUser user) { this.user = user; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }

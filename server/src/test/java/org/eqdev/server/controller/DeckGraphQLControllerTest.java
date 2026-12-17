@@ -13,6 +13,8 @@ import java.util.Set;
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.DeckCardResponse;
 import org.eqdev.server.dto.response.DeckResponse;
+import org.eqdev.server.model.DeckFormat;
+import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckService;
@@ -35,15 +37,20 @@ class DeckGraphQLControllerTest {
     private CardService cardService;
 
     @Test
-    void deckById_WithNestedCardDetails_ShouldBatchLoadCardsInSingleCall() {
+    void deckById_WithNestedCardDetailsAcrossZones_ShouldBatchLoadCardsInSingleCall() {
         DeckResponse deck = new DeckResponse(
             1L,
             "Izzet Prowess",
+            DeckFormat.STANDARD,
             "mtg_pro",
             "2026-12-01T12:00:00",
             "2026-12-01T12:00:00",
-            "Modern league list",
-            List.of(new DeckCardResponse(100L, 4), new DeckCardResponse(200L, 4))
+            "Standard league list",
+            List.of(
+                new DeckCardResponse(100L, 3, DeckZone.MAINBOARD),
+                new DeckCardResponse(100L, 1, DeckZone.SIDEBOARD),
+                new DeckCardResponse(200L, 4, DeckZone.MAINBOARD)
+            )
         );
         CardResponse bolt = new CardResponse(
             100L, null, "Lightning Bolt", "common", "Instant", 1.0,
@@ -62,11 +69,13 @@ class DeckGraphQLControllerTest {
                     deckById(deckId: "1") {
                         deckId
                         deckName
+                        format
                         username
                         notes
                         cards {
                             cardId
                             quantity
+                            zone
                             card {
                                 cardName
                                 cardSet
@@ -77,8 +86,12 @@ class DeckGraphQLControllerTest {
                 """)
             .execute()
             .path("deckById.username").entity(String.class).isEqualTo("mtg_pro")
+            .path("deckById.format").entity(DeckFormat.class).isEqualTo(DeckFormat.STANDARD)
+            .path("deckById.cards[0].zone").entity(DeckZone.class).isEqualTo(DeckZone.MAINBOARD)
             .path("deckById.cards[0].card.cardName").entity(String.class).isEqualTo("Lightning Bolt")
-            .path("deckById.cards[1].card.cardName").entity(String.class).isEqualTo("Monastery Swiftspear");
+            .path("deckById.cards[1].zone").entity(DeckZone.class).isEqualTo(DeckZone.SIDEBOARD)
+            .path("deckById.cards[1].card.cardName").entity(String.class).isEqualTo("Lightning Bolt")
+            .path("deckById.cards[2].card.cardName").entity(String.class).isEqualTo("Monastery Swiftspear");
 
         verify(cardService, times(1)).getCardsByIds(Set.of(100L, 200L));
     }
@@ -87,8 +100,8 @@ class DeckGraphQLControllerTest {
     @WithMockJwt(userId = 99L, username = "admin", roles = {"ROLE_ADMIN"})
     void allDecks_WithoutCardSubfield_ShouldNotInvokeCardBatchLoader() {
         DeckResponse deck = new DeckResponse(
-            1L, "Mono Red", "mtg_pro", null, null, null,
-            List.of(new DeckCardResponse(100L, 4))
+            1L, "Mono Red", DeckFormat.CASUAL, "mtg_pro", null, null, null,
+            List.of(new DeckCardResponse(100L, 4, DeckZone.MAINBOARD))
         );
         when(deckService.allDecks()).thenReturn(List.of(deck));
 
@@ -97,46 +110,129 @@ class DeckGraphQLControllerTest {
                     allDecks {
                         deckId
                         deckName
+                        format
                         username
                         cards {
                             cardId
                             quantity
+                            zone
                         }
                     }
                 }
                 """)
             .execute()
             .path("allDecks[0].deckName").entity(String.class).isEqualTo("Mono Red")
-            .path("allDecks[0].cards[0].quantity").entity(Integer.class).isEqualTo(4);
+            .path("allDecks[0].format").entity(DeckFormat.class).isEqualTo(DeckFormat.CASUAL)
+            .path("allDecks[0].cards[0].quantity").entity(Integer.class).isEqualTo(4)
+            .path("allDecks[0].cards[0].zone").entity(DeckZone.class).isEqualTo(DeckZone.MAINBOARD);
 
         verify(cardService, never()).getCardsByIds(anyCollection());
     }
 
     @Test
     @WithMockJwt(userId = 1L, username = "mtg_pro")
-    void updateDeck_WithNotes_ShouldUseAuthenticatedUserId() {
-        DeckResponse updated = new DeckResponse(
-            1L, "Updated Deck", "mtg_pro", null, null, "New notes", List.of()
+    void createDeck_WithDefaultAndExplicitFormat_ShouldDelegateCorrectly() {
+        DeckResponse cmdDeck = new DeckResponse(
+            2L, "Ur-Dragon", DeckFormat.COMMANDER, "mtg_pro", null, null, null, List.of()
         );
-        when(deckService.updateDeck(1L, "Updated Deck", 1L, "New notes")).thenReturn(updated);
+        when(deckService.createDeck("Ur-Dragon", 1L, DeckFormat.COMMANDER)).thenReturn(cmdDeck);
 
         graphQlTester.document("""
                 mutation {
-                    updateDeck(deckId: "1", deckName: "Updated Deck", notes: "New notes") {
+                    createDeck(deckName: "Ur-Dragon", format: COMMANDER) {
+                        deckId
                         deckName
+                        format
+                    }
+                }
+                """)
+            .execute()
+            .path("createDeck.format").entity(DeckFormat.class).isEqualTo(DeckFormat.COMMANDER);
+
+        verify(deckService).createDeck("Ur-Dragon", 1L, DeckFormat.COMMANDER);
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L, username = "mtg_pro")
+    void updateDeck_WithNotesAndFormat_ShouldUseAuthenticatedUserId() {
+        DeckResponse updated = new DeckResponse(
+            1L, "Updated Deck", DeckFormat.STANDARD, "mtg_pro", null, null, "New notes", List.of()
+        );
+        when(deckService.updateDeck(1L, "Updated Deck", 1L, DeckFormat.STANDARD, "New notes")).thenReturn(updated);
+
+        graphQlTester.document("""
+                mutation {
+                    updateDeck(deckId: "1", deckName: "Updated Deck", format: STANDARD, notes: "New notes") {
+                        deckName
+                        format
                         notes
                     }
                 }
                 """)
             .execute()
             .path("updateDeck.deckName").entity(String.class).isEqualTo("Updated Deck")
+            .path("updateDeck.format").entity(DeckFormat.class).isEqualTo(DeckFormat.STANDARD)
             .path("updateDeck.notes").entity(String.class).isEqualTo("New notes");
     }
 
     @Test
     @WithMockJwt(userId = 1L, username = "mtg_pro")
+    void moveCardZone_ShouldDelegateToDeckService() {
+        DeckResponse moved = new DeckResponse(
+            1L, "Burn", DeckFormat.STANDARD, "mtg_pro", null, null, null,
+            List.of(new DeckCardResponse(100L, 2, DeckZone.SIDEBOARD))
+        );
+        when(deckService.moveCardZone(1L, 100L, DeckZone.MAINBOARD, DeckZone.SIDEBOARD, 2, 1L)).thenReturn(moved);
+
+        graphQlTester.document("""
+                mutation {
+                    moveCardZone(deckId: "1", cardId: "100", fromZone: MAINBOARD, toZone: SIDEBOARD, quantity: 2) {
+                        cards {
+                            cardId
+                            quantity
+                            zone
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("moveCardZone.cards[0].zone").entity(DeckZone.class).isEqualTo(DeckZone.SIDEBOARD)
+            .path("moveCardZone.cards[0].quantity").entity(Integer.class).isEqualTo(2);
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L, username = "mtg_pro")
+    void changeDeckCardPrinting_DefaultZone_ShouldSwapToNewPrinting() {
+        DeckResponse swapped = new DeckResponse(
+            1L, "Burn", DeckFormat.COMMANDER, "mtg_pro", null, null, null,
+            List.of(new DeckCardResponse(200L, 1, DeckZone.MAINBOARD))
+        );
+        when(deckService.changeDeckCardPrinting(1L, 100L, 200L, DeckZone.MAINBOARD, null, 1L)).thenReturn(swapped);
+
+        graphQlTester.document("""
+                mutation {
+                    changeDeckCardPrinting(deckId: "1", oldCardId: "100", newCardId: "200") {
+                        cards {
+                            cardId
+                            quantity
+                            zone
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("changeDeckCardPrinting.cards[0].cardId").entity(String.class).isEqualTo("200")
+            .path("changeDeckCardPrinting.cards[0].zone").entity(DeckZone.class).isEqualTo(DeckZone.MAINBOARD);
+
+        verify(deckService).changeDeckCardPrinting(1L, 100L, 200L, DeckZone.MAINBOARD, null, 1L);
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L, username = "mtg_pro")
     void myDecks_ShouldFetchDecksForAuthenticatedUser() {
-        DeckResponse deck = new DeckResponse(1L, "Dimir Control", "mtg_pro", null, null, null, List.of());
+        DeckResponse deck = new DeckResponse(
+            1L, "Dimir Control", DeckFormat.STANDARD, "mtg_pro", null, null, null, List.of()
+        );
         when(deckService.allDecksForUserId(1L)).thenReturn(List.of(deck));
 
         graphQlTester.document("""
@@ -144,10 +240,12 @@ class DeckGraphQLControllerTest {
                     myDecks {
                         deckId
                         deckName
+                        format
                     }
                 }
                 """)
             .execute()
-            .path("myDecks[0].deckName").entity(String.class).isEqualTo("Dimir Control");
+            .path("myDecks[0].deckName").entity(String.class).isEqualTo("Dimir Control")
+            .path("myDecks[0].format").entity(DeckFormat.class).isEqualTo(DeckFormat.STANDARD);
     }
 }

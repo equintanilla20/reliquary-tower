@@ -65,6 +65,12 @@ public class CardGraphQLController {
     }
 
     @QueryMapping
+    public List<CardResponse> cardPrintings(@Argument @NotBlank String cardName) {
+        log.info("GraphQL Query received: cardPrintings for cardName: {}", cardName);
+        return cardService.getCardPrintings(cardName);
+    }
+
+    @QueryMapping
     public List<CardResponse> cardsByRarity(@Argument @NotBlank String rarity) {
         log.info("GraphQL Query received: cardsByRarity for rarity: {}", rarity);
         return cardService.searchCardsByRarity(rarity);
