@@ -330,6 +330,105 @@ class PostgresIntegrationTest {
         assertEquals("BAD_REQUEST", ((Map<String, Object>) mismatchErrors.get(0).get("extensions")).get("classification"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void validateDeck_StandardAndCommander_ShouldEvaluateRealPostgresJsonbLegalities() {
+        Card plains = cardRepository.save(buildCard(
+            "Plains", "common", "Basic Land — Plains", 0.0, null, "W", "fdn", "Foundations",
+            Map.of("standard", "legal", "commander", "legal")
+        ));
+        Card hare = buildCard(
+            "Hare Apparent", "common", "Creature — Rabbit Noble", 2.0, "W", "W", "fdn", "Foundations",
+            Map.of("standard", "legal", "commander", "legal")
+        );
+        hare.setCardText("A deck can have any number of cards named Hare Apparent.");
+        hare = cardRepository.save(hare);
+
+        Card commander = cardRepository.save(buildCard(
+            "Giada, Font of Hope", "rare", "Legendary Creature — Angel", 2.0, "W", "W", "fdn", "Foundations",
+            Map.of("standard", "legal", "commander", "legal")
+        ));
+        Card bolt = cardRepository.save(buildCard(
+            "Lightning Bolt", "common", "Instant", 1.0, "R", "R", "lea", "Alpha",
+            Map.of("standard", "not_legal", "commander", "legal")
+        ));
+
+        Map<String, Object> registerResp = executeGraphQl("""
+            mutation {
+                registerUser(input: { username: "val_mage", email: "val_mage@example.com", password: "password123" }) {
+                    token
+                }
+            }
+            """, null);
+        String token = (String) ((Map<String, Object>) ((Map<String, Object>) registerResp.get("data")).get("registerUser")).get("token");
+
+        // 1. Valid 60-card Standard deck using Hare Apparent unlimited exemption
+        Map<String, Object> stdCreate = executeGraphQl("""
+            mutation {
+                createDeck(deckName: "Hare Standard", format: STANDARD) { deckId }
+            }
+            """, token);
+        String stdDeckId = (String) ((Map<String, Object>) ((Map<String, Object>) stdCreate.get("data")).get("createDeck")).get("deckId");
+
+        executeGraphQl("""
+            mutation {
+                p: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 24, zone: MAINBOARD) { deckId }
+                h: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 36, zone: MAINBOARD) { deckId }
+            }
+            """.formatted(stdDeckId, plains.getCardId(), stdDeckId, hare.getCardId()), token);
+
+        Map<String, Object> stdValidResp = executeGraphQl("""
+            query {
+                validateDeck(deckId: "%s") {
+                    valid
+                    format
+                    mainboardCount
+                    violations { code }
+                }
+            }
+            """.formatted(stdDeckId), null);
+        Map<String, Object> stdResult = (Map<String, Object>) ((Map<String, Object>) stdValidResp.get("data")).get("validateDeck");
+        assertEquals(true, stdResult.get("valid"));
+        assertEquals("STANDARD", stdResult.get("format"));
+        assertEquals(60, stdResult.get("mainboardCount"));
+
+        // 2. Commander deck with a red off-color card -> COLOR_IDENTITY_VIOLATION
+        Map<String, Object> cmdCreate = executeGraphQl("""
+            mutation {
+                createDeck(deckName: "Giada EDH", format: COMMANDER) { deckId }
+            }
+            """, token);
+        String cmdDeckId = (String) ((Map<String, Object>) ((Map<String, Object>) cmdCreate.get("data")).get("createDeck")).get("deckId");
+
+        executeGraphQl("""
+            mutation {
+                c: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: COMMANDER) { deckId }
+                p: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 98, zone: MAINBOARD) { deckId }
+                b: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: MAINBOARD) { deckId }
+            }
+            """.formatted(cmdDeckId, commander.getCardId(), cmdDeckId, plains.getCardId(), cmdDeckId, bolt.getCardId()), token);
+
+        Map<String, Object> cmdValidResp = executeGraphQl("""
+            query {
+                validateDeck(deckId: "%s") {
+                    valid
+                    format
+                    mainboardCount
+                    commanderCount
+                    violations { code cardName }
+                }
+            }
+            """.formatted(cmdDeckId), null);
+        Map<String, Object> cmdResult = (Map<String, Object>) ((Map<String, Object>) cmdValidResp.get("data")).get("validateDeck");
+        assertEquals(false, cmdResult.get("valid"));
+        assertEquals(99, cmdResult.get("mainboardCount"));
+        assertEquals(1, cmdResult.get("commanderCount"));
+        List<Map<String, Object>> violations = (List<Map<String, Object>>) cmdResult.get("violations");
+        assertEquals(1, violations.size());
+        assertEquals("COLOR_IDENTITY_VIOLATION", violations.get(0).get("code"));
+        assertEquals("Lightning Bolt", violations.get(0).get("cardName"));
+    }
+
     private Map<String, Object> executeGraphQl(String query, String bearerToken) {
         RestClient.RequestBodySpec req = restClient.post()
             .uri("/graphql")

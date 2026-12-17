@@ -26,6 +26,36 @@ enum DeckZone {
     MAYBEBOARD
 }
 
+"""
+Machine-readable rule violation categories returned by `validateDeck`.
+"""
+enum ViolationCode {
+    """Deck has fewer playable cards than the format minimum."""
+    DECK_SIZE_TOO_SMALL
+    """Deck exceeds the format's exact or maximum card count."""
+    DECK_SIZE_TOO_LARGE
+    """Sideboard exceeds the format's maximum card count."""
+    SIDEBOARD_TOO_LARGE
+    """Cards are present in a zone disallowed by the deck's format."""
+    ZONE_NOT_ALLOWED
+    """Total copies of a card name across playable zones exceed the allowed copy limit."""
+    COPY_LIMIT_EXCEEDED
+    """Card is explicitly banned in the deck's format."""
+    CARD_BANNED
+    """Card is not legal (or missing legality) in the deck's format."""
+    CARD_NOT_LEGAL
+    """Commander deck has no card in the COMMANDER zone."""
+    COMMANDER_REQUIRED
+    """Commander deck has more than 2 commanders or duplicate copies in the COMMANDER zone."""
+    INVALID_COMMANDER_COUNT
+    """Card in the COMMANDER zone is not a Legendary Creature and does not state 'can be your commander'."""
+    INVALID_COMMANDER_TYPE
+    """Two designated commanders cannot be legally paired together."""
+    INVALID_COMMANDER_PAIRING
+    """Card's color identity includes colors outside the commander(s)' combined color identity."""
+    COLOR_IDENTITY_VIOLATION
+}
+
 # TYPES
 
 """
@@ -132,6 +162,42 @@ type Deck {
     cards: [DeckCard!]!
     """Optional free-text deck notes or primer (max 2000 characters)."""
     notes: String
+}
+
+"""
+A single format rule violation found during `validateDeck`.
+"""
+type DeckViolation {
+    """Machine-readable violation category."""
+    code: ViolationCode!
+    """Human-readable explanation of the rule violation."""
+    message: String!
+    """Associated card printing ID, if the violation pertains to a specific card."""
+    cardId: ID
+    """Associated card name, if the violation pertains to a specific card."""
+    cardName: String
+    """Deck zone where the violation occurred, or null if spanning multiple zones."""
+    zone: DeckZone
+}
+
+"""
+Non-blocking format validation report returned by `validateDeck`.
+"""
+type DeckValidationResult {
+    """True if zero format violations were found."""
+    valid: Boolean!
+    """Deck format ruleset evaluated."""
+    format: DeckFormat!
+    """Total card count in MAINBOARD."""
+    mainboardCount: Int!
+    """Total card count in SIDEBOARD."""
+    sideboardCount: Int!
+    """Total card count in COMMANDER."""
+    commanderCount: Int!
+    """Total card count in MAYBEBOARD (excluded from format legality and copy-limit checks)."""
+    maybeboardCount: Int!
+    """List of format violations; empty when `valid` is true."""
+    violations: [DeckViolation!]!
 }
 
 """
@@ -244,6 +310,11 @@ type Query {
     allDecksForUser(username: String!): [Deck!]!
     """[Public] Returns a single deck by ID. Throws NOT_FOUND if the deck does not exist."""
     deckById(deckId: ID!): Deck
+    """
+    [Public] Evaluates a deck against its configured `DeckFormat` ruleset (CASUAL, STANDARD, or COMMANDER)
+    and returns zone counts plus any violations. Non-blocking; throws NOT_FOUND if the deck does not exist.
+    """
+    validateDeck(deckId: ID!): DeckValidationResult!
 
     """[Public] Paginated list of all card printings sorted by cardName ascending. page >= 0, 1 <= size <= 100."""
     allCards(page: Int!, size: Int!): [Card!]!

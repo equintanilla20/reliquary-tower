@@ -72,7 +72,7 @@ Authorization: Bearer <token>
 
 | Access Level | Operations |
 | :--- | :--- |
-| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `deckById`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
+| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `deckById`, `validateDeck`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
 | **Authenticated** (`ROLE_USER` or `ROLE_ADMIN`) | **Queries:** `me`, `myDecks`, `myInventory`<br>**Mutations:** `updateUserProfile`, `deleteAccount`, `createDeck`, `addCardToInventory`, `updateInventoryQuantity`, `removeCardFromInventory` |
 | **Authenticated + Resource Owner** | **Mutations:** `updateDeck`, `deleteDeck`, `addCardToDeck`, `removeCardFromDeck`, `moveCardZone`, `changeDeckCardPrinting` |
 | **Admin Only** (`ROLE_ADMIN`) | **Queries:** `allUsers`, `userByUsername`, `userByEmail`, `allDecks` |
@@ -134,6 +134,12 @@ GraphQL application errors are returned with **HTTP `200`** and a standard Graph
 - `createdAt` and `updatedAt` are ISO-8601 local timestamps (`LocalDateTime.toString()`, e.g. `"2026-12-17T01:15:00.123456"`), populated automatically by JPA auditing.
 - `Deck.cards` is always non-null (`[DeckCard!]!`) and holds entries uniquely keyed by **`(deckId, cardId, zone)`**, allowing the same printing to be split across multiple zones (e.g. `MAINBOARD` and `SIDEBOARD`).
 - `DeckCard.card` is resolved via `@BatchMapping` (DataLoader), so requesting nested card fields across many deck entries executes a single batched query.
+
+### `DeckValidationResult`, `DeckViolation` & `ViolationCode`
+- Deck validation is **non-blocking**: deck mutations never reject cards based on format rules so users can brew works-in-progress freely. Call `validateDeck(deckId)` to render live legality badges and violation lists.
+- **`MAYBEBOARD`** cards are counted in `maybeboardCount` but excluded from deck size, copy-limit, color identity, and format legality checks.
+- **Copy limits** sum across `MAINBOARD + SIDEBOARD + COMMANDER` grouped by case-insensitive `cardName` (so different printings of the same card count together). Basic lands (`Basic` + `Land` in `cardType`) and oracle-text exemptions (`"a deck can have any number of cards named"` such as *Hare Apparent*, or `"a deck can have up to <N> cards named"` such as *Seven Dwarves* / *Nazgûl*) are automatically honored.
+- **`ViolationCode` values:** `DECK_SIZE_TOO_SMALL`, `DECK_SIZE_TOO_LARGE`, `SIDEBOARD_TOO_LARGE`, `ZONE_NOT_ALLOWED`, `COPY_LIMIT_EXCEEDED`, `CARD_BANNED`, `CARD_NOT_LEGAL`, `COMMANDER_REQUIRED`, `INVALID_COMMANDER_COUNT`, `INVALID_COMMANDER_TYPE`, `INVALID_COMMANDER_PAIRING`, `COLOR_IDENTITY_VIOLATION`.
 
 ### `UserInventory`
 - Flattened structure keyed uniquely by **`(userId, cardId, isFoil)`**. A user can hold separate non-foil (`isFoil: false`) and foil (`isFoil: true`) rows for the same `cardId`.
@@ -212,6 +218,7 @@ All card queries are **public** and sorted by `cardName` ascending.
 | :--- | :--- | :--- | :--- |
 | `myDecks` | Authenticated | None | `[Deck!]!`. Returns all decks owned by the authenticated user. |
 | `deckById(deckId: ID!)` | Public | `deckId`: numeric ID | `Deck`. Returns the deck with its `cards`. Throws `NOT_FOUND` if the deck does not exist. |
+| `validateDeck(deckId: ID!)` | Public | `deckId`: numeric ID | `DeckValidationResult!`. Evaluates the deck against its `DeckFormat` rules (`CASUAL`: always valid; `STANDARD`: `>= 60` mainboard, `<= 15` sideboard, no commander zone, 4-copy limit, `"standard"` legality; `COMMANDER`: 1 commander or 2 generic `Partner` commanders, Legendary Creature or `"can be your commander"`, exact 100 across `COMMANDER + MAINBOARD`, no sideboard, singleton, color identity subset, `"commander"` legality). Throws `NOT_FOUND` if the deck does not exist. |
 | `allDecksForUser(username: String!)` | Public | `username`: non-blank | `[Deck!]!`. Returns all decks belonging to `username` (empty list if none). |
 | `allDecks` | Admin | None | `[Deck!]!`. Returns every deck across all users. |
 
@@ -439,6 +446,26 @@ mutation ChangePrinting(
         cardName
         cardSet
       }
+    }
+  }
+}
+```
+
+```graphql
+query ValidateDeck($deckId: ID!) {
+  validateDeck(deckId: $deckId) {
+    valid
+    format
+    mainboardCount
+    sideboardCount
+    commanderCount
+    maybeboardCount
+    violations {
+      code
+      message
+      cardId
+      cardName
+      zone
     }
   }
 }
