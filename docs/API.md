@@ -1,0 +1,424 @@
+# Reliquary Tower API Specification
+
+> **Source of Truth:** This document pairs with the machine-readable GraphQL schema at [`server/src/main/resources/graphql/schema.graphqls`](../server/src/main/resources/graphql/schema.graphqls).
+> Whenever backend operations, types, auth rules, validation constraints, or error mappings change, **both** `schema.graphqls` and this file must be updated in the same PR.
+
+---
+
+## Table of Contents
+
+1. [Endpoints & Environment Behavior](#1-endpoints--environment-behavior)
+2. [Authentication & Authorization](#2-authentication--authorization)
+3. [Error Handling Contract](#3-error-handling-contract)
+4. [Data Types & Field Conventions](#4-data-types--field-conventions)
+5. [Operations Reference](#5-operations-reference)
+   - [Authentication & User Management](#51-authentication--user-management)
+   - [Card Catalog & Search](#52-card-catalog--search)
+   - [Decks](#53-decks)
+   - [User Inventory](#54-user-inventory)
+6. [Frontend Integration & Examples](#6-frontend-integration--examples)
+7. [Maintenance Policy](#7-maintenance-policy)
+
+---
+
+## 1. Endpoints & Environment Behavior
+
+| Endpoint | Method | Access | Notes |
+| :--- | :--- | :--- | :--- |
+| `/graphql` | `POST` | Public (per-operation auth) | Primary GraphQL endpoint (`Content-Type: application/json`). |
+| `/graphiql` | `GET` | Public (dev only) | Interactive GraphQL IDE. Disabled when `SPRING_PROFILES_ACTIVE=prod`. |
+| `/actuator/health` | `GET` | Public | Spring Boot health probe. |
+| `/actuator/**` | `GET` | `ROLE_ADMIN` | All other actuator endpoints require an admin JWT. |
+
+### Local Development Defaults
+- **Server base URL:** `http://localhost:8080`
+- **GraphQL endpoint:** `http://localhost:8080/graphql`
+- **GraphiQL UI:** `http://localhost:8080/graphiql`
+- **Schema Introspection:** Enabled in default/dev profile; **disabled** in `prod` profile.
+
+### CORS
+- Configured via `APP_CORS_ALLOWED_ORIGINS` (comma-separated list; default: `http://localhost:3000`).
+- Allowed methods: `GET`, `POST`, `OPTIONS`.
+- Allowed headers: `Authorization`, `Content-Type`.
+- `allowCredentials`: `true`.
+
+---
+
+## 2. Authentication & Authorization
+
+### JWT Format & Usage
+Authentication is stateless using **HS256-signed JWTs** issued by `registerUser` and `login`.
+
+Send the token on authenticated requests via the HTTP header:
+
+```http
+Authorization: Bearer <token>
+```
+
+| Detail | Value |
+| :--- | :--- |
+| Algorithm | `HS256` |
+| Default lifetime (`expiresIn`) | `86400` seconds (24 hours; configurable via `JWT_EXPIRATION_SECONDS`) |
+| Issuer (`iss`) | `reliquary-tower` (configurable via `JWT_ISSUER`) |
+| Subject (`sub`) | Numeric user ID as a string (e.g. `"42"`) |
+| Custom claims | `username` (`String`), `roles` (`["ROLE_USER"]` or `["ROLE_ADMIN"]`) |
+
+> **Frontend Note — Expired or Malformed Tokens:**
+> - If a request includes an **invalid or expired** `Authorization: Bearer ...` header, Spring Security's OAuth2 resource server rejects it at the HTTP filter layer with **HTTP `401 Unauthorized`** before GraphQL executes.
+> - If a request **omits** the `Authorization` header on a protected operation, GraphQL executes and returns **HTTP `200`** with a GraphQL error whose `extensions.classification` is `"UNAUTHORIZED"`.
+> - There is currently no refresh-token endpoint. The frontend should clear the stored token and redirect to login on either HTTP `401` or GraphQL `UNAUTHORIZED`.
+
+### Permissions Matrix
+
+| Access Level | Operations |
+| :--- | :--- |
+| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `deckById`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
+| **Authenticated** (`ROLE_USER` or `ROLE_ADMIN`) | **Queries:** `me`, `myDecks`, `myInventory`<br>**Mutations:** `updateUserProfile`, `deleteAccount`, `createDeck`, `addCardToInventory`, `updateInventoryQuantity`, `removeCardFromInventory` |
+| **Authenticated + Resource Owner** | **Mutations:** `updateDeck`, `deleteDeck`, `addCardToDeck`, `removeCardFromDeck` |
+| **Admin Only** (`ROLE_ADMIN`) | **Queries:** `allUsers`, `userByUsername`, `userByEmail`, `allDecks` |
+
+---
+
+## 3. Error Handling Contract
+
+GraphQL application errors are returned with **HTTP `200`** and a standard GraphQL `errors` array:
+
+```json
+{
+  "data": {
+    "deckById": null
+  },
+  "errors": [
+    {
+      "message": "Deck with ID 999 not found",
+      "locations": [{ "line": 2, "column": 3 }],
+      "path": ["deckById"],
+      "extensions": {
+        "classification": "NOT_FOUND"
+      }
+    }
+  ]
+}
+```
+
+### Error Classifications (`extensions.classification`)
+
+| Classification | Triggered By | Example Message / Frontend Handling |
+| :--- | :--- | :--- |
+| `BAD_REQUEST` | Bean Validation failures (`ConstraintViolationException`), duplicate username/email (`DuplicateResourceException`), `IllegalArgumentException` | Validation errors join sorted violations with `; ` (e.g. `registerUser.input.password: Password must be between 8 and 128 characters`). Duplicates return `"Username already taken"` or `"Email already in use"`. Display inline form feedback. |
+| `UNAUTHORIZED` | Invalid login credentials (`InvalidCredentialsException`), or unauthenticated call to a protected operation | `"Invalid username or password"` or `"Authentication required"`. Show login error or prompt re-authentication. |
+| `FORBIDDEN` | Authenticated user lacks `ROLE_ADMIN`, or attempts to mutate another user's deck (`DeckAccessDeniedException`) | `"Access denied"` or `"Unauthorized access to deck <id>"`. Show permission denied state. |
+| `NOT_FOUND` | Missing user, deck, card, or card-in-deck (`ResourceNotFoundException` subclasses) | `"Deck with ID 99 not found"`, `"Card with ID 5 not found"`. Show 404 / missing item state. |
+| `INTERNAL_ERROR` | Any unhandled server/database exception | Always returns generic `"An unexpected error occurred"` (internal stack traces and DB details are never exposed). Show retryable generic error toast. |
+| `InvalidSyntax` / `ValidationError` | Malformed GraphQL syntax or invalid query/argument types (GraphQL-Java built-in) | Indicates a client query bug or schema mismatch. |
+
+---
+
+## 4. Data Types & Field Conventions
+
+### `User` & `AuthPayload`
+- `User.id` is serialized as a GraphQL `ID!` (string representation of a numeric `Long`).
+- `User.role` is normalized with the `ROLE_` prefix (e.g. `"ROLE_USER"`, `"ROLE_ADMIN"`).
+- `AuthPayload.tokenType` is always `"Bearer"`.
+
+### `Card` & `LegalityEntry`
+- **`cardId` vs `scryfallId`:** `cardId` is Reliquary Tower's internal numeric ID used across decks and inventory. `scryfallId` is the Scryfall printing UUID (nullable for legacy seed rows without a UUID).
+- **Comma-separated string fields:** `cardColors` (e.g. `"W,U"`), `cardColorIdentity` (e.g. `"B,G"`), and `cardKeywords` (e.g. `"Flying,Vigilance"`) are stored as comma-separated strings, or `null` when empty/colorless. Split on `,` on the frontend if needed.
+- **Multi-face cards:** `cardName` and `cardType` join faces with ` // ` (e.g. `Delver of Secrets // Insectile Aberration`); `cardText` joins face oracle text with `\n//\n`.
+- **`legalities`:** Always a non-null list (`[LegalityEntry!]!`) of `{ format, status }` pairs (e.g. `{ format: "standard", status: "legal" }`, `{ format: "commander", status: "banned" }`).
+- **Images:** Six optional Scryfall image URI fields: `imageUriSmall`, `imageUriNormal`, `imageUriLarge`, `imageUriPng`, `artCropUri`, `borderCropUri`.
+
+### `Deck` & `DeckCard`
+- `createdAt` and `updatedAt` are ISO-8601 local timestamps (`LocalDateTime.toString()`, e.g. `"2026-12-17T01:15:00.123456"`), populated automatically by JPA auditing.
+- `Deck.cards` is always non-null (`[DeckCard!]!`).
+- `DeckCard.card` is resolved via `@BatchMapping` (DataLoader), so requesting nested card fields across many deck entries executes a single batched query.
+
+### `UserInventory`
+- Flattened structure keyed uniquely by **`(userId, cardId, isFoil)`**. A user can hold separate non-foil (`isFoil: false`) and foil (`isFoil: true`) rows for the same `cardId`.
+- `UserInventory.card` is resolved via `@BatchMapping` (DataLoader).
+
+---
+
+## 5. Operations Reference
+
+### 5.1 Authentication & User Management
+
+#### Mutations
+
+| Mutation | Auth | Input / Validation | Returns & Behavior |
+| :--- | :--- | :--- | :--- |
+| `registerUser(input: RegisterUserInput!)` | Public | `username`: non-blank, 3–32 chars, unique<br>`email`: non-blank, valid email, max 255 chars, unique<br>`password`: non-blank, 8–128 chars | `AuthPayload!`. Creates a `ROLE_USER` account with BCrypt-hashed password and returns a signed JWT. Fails with `BAD_REQUEST` if username or email already exists. |
+| `login(input: LoginInput!)` | Public | `usernameOrEmail`: non-blank<br>`password`: non-blank | `AuthPayload!`. Looks up by username first, then email. Fails with `UNAUTHORIZED` (`"Invalid username or password"`) on mismatch. |
+| `updateUserProfile(input: UpdateUserInput!)` | Authenticated | All fields optional (partial update):<br>`username`: 3–32 chars, unique<br>`email`: valid email, max 255 chars, unique<br>`password`: 8–128 chars | `User!`. Updates only non-null fields for the authenticated user (derived from JWT `sub`). Fails with `BAD_REQUEST` on duplicate username/email or validation errors. |
+| `deleteAccount` | Authenticated | None (user derived from JWT `sub`) | `Boolean!`. Permanently deletes the authenticated user's account and returns `true`. Fails with `NOT_FOUND` if the user no longer exists. |
+
+#### Queries
+
+| Query | Auth | Arguments / Validation | Returns & Behavior |
+| :--- | :--- | :--- | :--- |
+| `me` | Authenticated | None | `User!`. Returns the authenticated user's profile. |
+| `allUsers` | Admin | None | `[User!]!`. Returns all registered users. |
+| `userByUsername(username: String!)` | Admin | `username`: non-blank | `User`. Throws `NOT_FOUND` if no user matches. |
+| `userByEmail(email: String!)` | Admin | `email`: non-blank, valid email | `User`. Throws `NOT_FOUND` if no user matches. |
+
+---
+
+### 5.2 Card Catalog & Search
+
+All card queries are **public** and sorted by `cardName` ascending.
+
+> **Frontend Performance Guidance:** Prefer the paginated queries (`searchCards`, `searchCardsByName`, `allCards`) for UI browsing and autocomplete. The unpaginated `cardsBy*` queries return every matching row and are best reserved for small scopes (such as a single set via `cardsBySet`).
+
+#### Paginated Queries
+
+| Query | Arguments & Validation | Returns & Behavior |
+| :--- | :--- | :--- |
+| `allCards(page: Int!, size: Int!)` | `page`: `>= 0`<br>`size`: `1..100` | `[Card!]!`. Paginated list of **all printings** (reprints included). |
+| `searchCards(filter: CardFilter!, page: Int!, size: Int!)` | `filter`: `CardFilter!` (`cmc >= 0.0` if set)<br>`page`: `>= 0`<br>`size`: `1..100` | `[Card!]!`. Combines all non-null filter fields with logical **AND**, **deduplicates reprints to one representative printing per `cardName` (lowest `cardId`) in SQL before pagination**, and sorts by `cardName` ascending. |
+| `searchCardsByName(cardName: String!, page: Int = 0, size: Int = 20)` | `cardName`: non-blank<br>`page`: `>= 0` (default `0`)<br>`size`: `1..100` (default `20`) | `[Card!]!`. Case-insensitive substring match against `cardName`. **Includes all printings** (not deduplicated). |
+
+#### `CardFilter` Semantics
+- `cardName`: case-insensitive substring match (`ILIKE %value%`).
+- `cardRarity`: case-insensitive exact match (e.g. `"rare"`, `"mythic"`).
+- `cardType`: case-insensitive substring match (e.g. `"Creature"`, `"Legendary"`).
+- `cardColors`: list of color strings; card must match **all** specified colors (AND semantics, case-insensitive substring per element).
+- `cmc`: exact numeric match (`>= 0.0`).
+- `cardSet`: case-insensitive exact set code match (e.g. `"fdn"`, `"blb"`).
+- `cardKeywords`: list of keyword strings; card must match **all** specified keywords (AND semantics, case-insensitive substring per element).
+- `format` & `status`: **both must be non-null** to apply legality filtering (e.g. `format: "standard", status: "legal"`). Providing only one of the pair is ignored.
+
+#### Direct & Unpaginated Lookup Queries
+
+| Query | Arguments & Validation | Returns & Behavior |
+| :--- | :--- | :--- |
+| `cardByCardId(cardId: ID!)` | `cardId`: numeric ID | `Card` (nullable). Returns `null` if no printing exists with that ID (does **not** throw `NOT_FOUND`). |
+| `cardsByRarity(rarity: String!)` | `rarity`: non-blank | `[Card!]!`. Case-insensitive exact match on `cardRarity`. |
+| `cardsByType(type: String!)` | `type`: non-blank | `[Card!]!`. Case-insensitive substring match on `cardType`. |
+| `cardsByColor(color: String!)` | `color`: non-blank | `[Card!]!`. Case-insensitive substring match on `cardColors`. |
+| `cardsByColorIdentity(colorIdentity: String!)` | `colorIdentity`: non-blank | `[Card!]!`. Case-insensitive substring match on `cardColorIdentity`. |
+| `cardsBySet(set: String!)` | `set`: non-blank | `[Card!]!`. Case-insensitive exact match on `cardSet`. |
+| `cardsBySetName(setName: String!)` | `setName`: non-blank | `[Card!]!`. Case-insensitive exact match on `cardSetName`. |
+
+---
+
+### 5.3 Decks
+
+#### Queries
+
+| Query | Auth | Arguments & Validation | Returns & Behavior |
+| :--- | :--- | :--- | :--- |
+| `myDecks` | Authenticated | None | `[Deck!]!`. Returns all decks owned by the authenticated user. |
+| `deckById(deckId: ID!)` | Public | `deckId`: numeric ID | `Deck`. Returns the deck with its `cards`. Throws `NOT_FOUND` if the deck does not exist. |
+| `allDecksForUser(username: String!)` | Public | `username`: non-blank | `[Deck!]!`. Returns all decks belonging to `username` (empty list if none). |
+| `allDecks` | Admin | None | `[Deck!]!`. Returns every deck across all users. |
+
+#### Mutations
+
+All deck mutations derive the acting user from the JWT and enforce ownership — attempting to modify another user's deck fails with `FORBIDDEN`.
+
+| Mutation | Auth | Arguments & Validation | Returns & Behavior |
+| :--- | :--- | :--- | :--- |
+| `createDeck(deckName: String!)` | Authenticated | `deckName`: non-blank, max 100 chars | `Deck!`. Creates a new empty deck owned by the authenticated user. |
+| `updateDeck(deckId: ID!, deckName: String!, notes: String)` | Owner | `deckId`: numeric ID<br>`deckName`: non-blank, max 100 chars<br>`notes`: optional, max 2000 chars | `Deck!`. Updates `deckName`, and updates `notes` **only if `notes` is non-null** (omitting `notes` preserves existing notes; passing `""` clears them). Fails with `NOT_FOUND` or `FORBIDDEN`. |
+| `deleteDeck(deckId: ID!)` | Owner | `deckId`: numeric ID | `Boolean!`. Permanently deletes the deck and returns `true`. Fails with `NOT_FOUND` or `FORBIDDEN`. |
+| `addCardToDeck(deckId: ID!, cardId: ID!, quantity: Int!)` | Owner | `quantity`: `1..999` | `Deck!`. Increments quantity if `cardId` is already in the deck, otherwise adds a new `DeckCard` entry. Fails with `NOT_FOUND` (deck or card) or `FORBIDDEN`. |
+| `removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!)` | Owner | `quantity`: `1..999` | `Deck!`. Subtracts `quantity` from the existing deck entry; removes the entry completely if the resulting quantity is `<= 0`. Fails with `NOT_FOUND` if the deck does not exist or the card is not in the deck, or `FORBIDDEN` if not the owner. |
+
+---
+
+### 5.4 User Inventory
+
+All inventory operations require authentication and automatically scope to the authenticated user (`sub` claim). `isFoil` defaults to `false` on all mutations.
+
+#### Queries
+
+| Query | Auth | Returns & Behavior |
+| :--- | :--- | :--- |
+| `myInventory` | Authenticated | `[UserInventory!]!`. Returns all `(cardId, isFoil)` inventory entries owned by the authenticated user. |
+
+#### Mutations
+
+| Mutation | Auth | Arguments & Validation | Returns & Behavior |
+| :--- | :--- | :--- | :--- |
+| `addCardToInventory(cardId: ID!, quantity: Int!, isFoil: Boolean = false)` | Authenticated | `quantity`: `1..999`<br>`isFoil`: optional (default `false`) | `UserInventory!`. Increments quantity if the `(userId, cardId, isFoil)` entry already exists, otherwise creates it. Fails with `NOT_FOUND` if `cardId` does not exist. |
+| `updateInventoryQuantity(cardId: ID!, quantity: Int!, isFoil: Boolean = false)` | Authenticated | `quantity`: `0..999`<br>`isFoil`: optional (default `false`) | `UserInventory` (nullable). Sets exact quantity (upserting if missing and `quantity > 0`). If **`quantity == 0`**, deletes the entry if present and returns **`null`**. Fails with `NOT_FOUND` if creating a new entry for an unknown `cardId`. |
+| `removeCardFromInventory(cardId: ID!, quantity: Int, isFoil: Boolean = false)` | Authenticated | `quantity`: optional, `1..999` when provided<br>`isFoil`: optional (default `false`) | `Boolean!`. If `quantity` is omitted/null or subtracting `quantity` yields `<= 0`, deletes the entry; otherwise decrements it. Returns `true` if a matching entry existed, or `false` if nothing was found. |
+
+---
+
+## 6. Frontend Integration & Examples
+
+### Configuring `graphql-request` (Next.js / TypeScript)
+
+```ts
+import { GraphQLClient, ClientError } from "graphql-request";
+
+const GRAPHQL_ENDPOINT =
+  process.env.NEXT_PUBLIC_GRAPHQL_URL ?? "http://localhost:8080/graphql";
+
+export function createGraphQLClient(token?: string) {
+  return new GraphQLClient(GRAPHQL_ENDPOINT, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+}
+
+export function getGraphQLErrorClassification(error: unknown): string | null {
+  if (error instanceof ClientError) {
+    return (
+      (error.response.errors?.[0]?.extensions?.classification as string) ?? null
+    );
+  }
+  return null;
+}
+```
+
+### Type Generation Tip (GraphQL Codegen)
+Because `server/src/main/resources/graphql/schema.graphqls` is checked into the monorepo, you can point `@graphql-codegen/cli` directly at `../server/src/main/resources/graphql/schema.graphqls` to generate fully typed TypeScript models and operations without needing a running backend during builds.
+
+### Copy-Pasteable Operation Examples
+
+#### 1. Register & Login
+```graphql
+mutation Register($input: RegisterUserInput!) {
+  registerUser(input: $input) {
+    token
+    tokenType
+    expiresIn
+    user {
+      id
+      username
+      email
+      role
+    }
+  }
+}
+```
+```json
+{
+  "input": {
+    "username": "jace_beleren",
+    "email": "jace@example.com",
+    "password": "planeswalker123"
+  }
+}
+```
+
+```graphql
+mutation Login($input: LoginInput!) {
+  login(input: $input) {
+    token
+    expiresIn
+    user {
+      id
+      username
+      role
+    }
+  }
+}
+```
+
+#### 2. Fetch Current User (`Authorization: Bearer <token>`)
+```graphql
+query Me {
+  me {
+    id
+    username
+    email
+    role
+  }
+}
+```
+
+#### 3. Search Standard-Legal Blue Creatures (Deduplicated & Paginated)
+```graphql
+query SearchCards($filter: CardFilter!, $page: Int!, $size: Int!) {
+  searchCards(filter: $filter, page: $page, size: $size) {
+    cardId
+    scryfallId
+    cardName
+    cardType
+    cmc
+    cardColors
+    cardSet
+    imageUriNormal
+  }
+}
+```
+```json
+{
+  "filter": {
+    "cardType": "Creature",
+    "cardColors": ["U"],
+    "format": "standard",
+    "status": "legal"
+  },
+  "page": 0,
+  "size": 24
+}
+```
+
+#### 4. Create a Deck & Add Cards
+```graphql
+mutation CreateDeck($deckName: String!) {
+  createDeck(deckName: $deckName) {
+    deckId
+    deckName
+    username
+    createdAt
+    cards {
+      cardId
+      quantity
+    }
+  }
+}
+```
+
+```graphql
+mutation AddCardToDeck($deckId: ID!, $cardId: ID!, $quantity: Int!) {
+  addCardToDeck(deckId: $deckId, cardId: $cardId, quantity: $quantity) {
+    deckId
+    deckName
+    updatedAt
+    cards {
+      cardId
+      quantity
+      card {
+        cardName
+        cardSet
+        imageUriSmall
+      }
+    }
+  }
+}
+```
+
+#### 5. Manage Collection Inventory
+```graphql
+mutation UpdateInventory($cardId: ID!, $quantity: Int!, $isFoil: Boolean) {
+  updateInventoryQuantity(cardId: $cardId, quantity: $quantity, isFoil: $isFoil) {
+    cardId
+    quantity
+    isFoil
+    card {
+      cardName
+      cardSet
+    }
+  }
+}
+```
+```json
+{
+  "cardId": "101",
+  "quantity": 4,
+  "isFoil": false
+}
+```
+
+---
+
+## 7. Maintenance Policy
+
+To keep frontend and backend development aligned as features evolve (including upcoming MTG Domain Features in Epic `#51`: deck formats/zones, preferred printings, format validation, ownership gap analysis, deck stats, and bulk import/export):
+
+1. **Backend PRs** that add, modify, or remove any GraphQL type, field, input, query, mutation, auth rule, validation constraint, or error classification **must** update both [`server/src/main/resources/graphql/schema.graphqls`](../server/src/main/resources/graphql/schema.graphqls) (including `"""..."""` descriptions) and [`docs/API.md`](./API.md) in the same PR.
+2. **Frontend PRs** adding or modifying API calls should verify operation names, argument types, nullability, auth headers, and `extensions.classification` error handling against [`docs/API.md`](./API.md) and [`schema.graphqls`](../server/src/main/resources/graphql/schema.graphqls).

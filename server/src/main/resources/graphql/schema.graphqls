@@ -1,139 +1,299 @@
 # TYPES
+
+"""
+A registered Reliquary Tower user account.
+"""
 type User {
+    """Unique numeric identifier for the user."""
     id: ID!
+    """Unique username (3-32 characters)."""
     username: String!
+    """Unique email address."""
     email: String!
+    """Security role assigned to the user (e.g. ROLE_USER, ROLE_ADMIN)."""
     role: String!
 }
 
+"""
+Authentication response returned by registerUser and login.
+"""
 type AuthPayload {
+    """Signed HS256 JWT access token. Send as `Authorization: Bearer <token>`."""
     token: String!
+    """Token scheme prefix (always `Bearer`)."""
     tokenType: String!
+    """Token lifetime in seconds (default 86400 / 24 hours)."""
     expiresIn: Int!
+    """Authenticated user profile."""
     user: User!
 }
 
+"""
+A specific Magic: The Gathering card printing imported from Scryfall.
+"""
 type Card {
+    """Internal database identifier for this card printing."""
     cardId: ID!
+    """Scryfall UUID uniquely identifying this printing, if synced from Scryfall."""
     scryfallId: ID
+    """Card name (for double-faced cards, faces are separated by ` // `)."""
     cardName: String!
+    """Rarity tier (e.g. `common`, `uncommon`, `rare`, `mythic`)."""
     cardRarity: String
+    """Full MTG type line (e.g. `Legendary Creature — Elf Druid`)."""
     cardType: String
+    """Converted mana cost / mana value."""
     cmc: Float
+    """Comma-separated WUBRG color codes (e.g. `W,U`), or null for colorless cards."""
     cardColors: String
+    """Comma-separated WUBRG color identity codes (e.g. `B,G`), or null for colorless identity."""
     cardColorIdentity: String
+    """Short set code (e.g. `fdn`, `dsk`, `blb`)."""
     cardSet: String
+    """Full set name (e.g. `Foundations`)."""
     cardSetName: String
+    """Comma-separated Scryfall keywords (e.g. `Flying,Vigilance`), or null if none."""
     cardKeywords: String
+    """Oracle rules text (faces separated by `\\n//\\n` for multi-face cards)."""
     cardText: String
+    """Format legality entries derived from Scryfall legalities."""
     legalities: [LegalityEntry!]!
+    """Card illustrator name."""
     artist: String
+    """Small Scryfall image URL."""
     imageUriSmall: String
+    """Normal Scryfall image URL."""
     imageUriNormal: String
+    """Large Scryfall image URL."""
     imageUriLarge: String
+    """High-resolution PNG Scryfall image URL."""
     imageUriPng: String
+    """Artwork-only crop image URL."""
     artCropUri: String
+    """Border-cropped card image URL."""
     borderCropUri: String
 }
 
+"""
+Legality status of a card in a single MTG format.
+"""
 type LegalityEntry {
+    """Format identifier (e.g. `standard`, `commander`, `modern`, `pioneer`)."""
     format: String!
+    """Legality status (e.g. `legal`, `not_legal`, `banned`, `restricted`)."""
     status: String!
 }
 
+"""
+A user-owned MTG deck list.
+"""
 type Deck {
+    """Unique numeric identifier for the deck."""
     deckId: ID!
+    """Display name of the deck (max 100 characters)."""
     deckName: String!
+    """Username of the deck's owner."""
     username: String!
+    """ISO-8601 local timestamp when the deck was created."""
     createdAt: String
+    """ISO-8601 local timestamp when the deck was last updated."""
     updatedAt: String
+    """Cards currently included in this deck."""
     cards: [DeckCard!]!
+    """Optional free-text deck notes or primer (max 2000 characters)."""
     notes: String
 }
 
+"""
+A card entry within a deck, pairing a printing ID with its copy count.
+"""
 type DeckCard {
+    """ID of the card printing in this deck."""
     cardId: ID!
+    """Number of copies of this printing in the deck."""
     quantity: Int!
+    """Full card printing details (batch-loaded via DataLoader)."""
     card: Card!
 }
 
+"""
+A card printing entry in a user's personal collection, keyed by (userId, cardId, isFoil).
+"""
 type UserInventory {
+    """ID of the owning user."""
     userId: ID!
+    """ID of the card printing owned."""
     cardId: ID!
+    """Number of copies owned."""
     quantity: Int!
+    """Whether these copies are foil (`true`) or non-foil (`false`)."""
     isFoil: Boolean!
+    """Full card printing details (batch-loaded via DataLoader)."""
     card: Card!
 }
 
+# INPUTS
+
+"""
+Optional filter criteria for `searchCards`. All non-null fields are combined with logical AND.
+"""
 input CardFilter {
+    """Case-insensitive substring match against `cardName`."""
     cardName: String
+    """Case-insensitive exact match against `cardRarity` (e.g. `rare`, `mythic`)."""
     cardRarity: String
+    """Case-insensitive substring match against `cardType` (e.g. `Creature`, `Instant`)."""
     cardType: String
+    """Colors that must ALL appear in `cardColors` (case-insensitive substring match per element)."""
     cardColors: [String]
+    """Exact match against converted mana cost (`cmc`). Must be >= 0.0."""
     cmc: Float
+    """Case-insensitive exact match against set code (`cardSet`, e.g. `fdn`)."""
     cardSet: String
+    """Keywords that must ALL appear in `cardKeywords` (case-insensitive substring match per element)."""
     cardKeywords: [String]
+    """MTG format key for legality filtering (e.g. `standard`, `commander`). Must be paired with `status`."""
     format: String
+    """Legality status value (e.g. `legal`, `banned`). Must be paired with `format`."""
     status: String
 }
 
+"""
+Payload for creating a new user account.
+"""
 input RegisterUserInput {
+    """Desired username (3-32 characters, non-blank, unique)."""
     username: String!
+    """Valid email address (max 255 characters, non-blank, unique)."""
     email: String!
+    """Account password (8-128 characters, non-blank; stored BCrypt-hashed)."""
     password: String!
 }
 
+"""
+Payload for authenticating an existing user.
+"""
 input LoginInput {
+    """Either the user's username or email address (non-blank)."""
     usernameOrEmail: String!
+    """Account password (non-blank)."""
     password: String!
 }
 
+"""
+Partial update payload for the authenticated user's profile. Omitted or null fields remain unchanged.
+"""
 input UpdateUserInput {
+    """New username (3-32 characters, unique)."""
     username: String
+    """New email address (valid email, max 255 characters, unique)."""
     email: String
+    """New password (8-128 characters; stored BCrypt-hashed)."""
     password: String
 }
 
 # QUERIES
+
 type Query {
+    """[Authenticated] Returns the currently authenticated user's profile."""
     me: User!
+    """[Admin only] Returns all registered users."""
     allUsers: [User!]!
+    """[Admin only] Finds a user by exact username. Throws NOT_FOUND if missing."""
     userByUsername(username: String!): User
+    """[Admin only] Finds a user by exact email address. Throws NOT_FOUND if missing."""
     userByEmail(email: String!): User
+
+    """[Admin only] Returns every deck in the system."""
     allDecks: [Deck!]!
+    """[Authenticated] Returns all decks owned by the currently authenticated user."""
     myDecks: [Deck!]!
+    """[Public] Returns all decks owned by the specified username."""
     allDecksForUser(username: String!): [Deck!]!
+    """[Public] Returns a single deck by ID. Throws NOT_FOUND if the deck does not exist."""
     deckById(deckId: ID!): Deck
+
+    """[Public] Paginated list of all card printings sorted by cardName ascending. page >= 0, 1 <= size <= 100."""
     allCards(page: Int!, size: Int!): [Card!]!
+    """
+    [Public] Advanced card search sorted by cardName ascending, deduplicated to one representative printing
+    (lowest cardId) per cardName before pagination. page >= 0, 1 <= size <= 100.
+    """
     searchCards(filter: CardFilter!, page: Int!, size: Int!): [Card!]!
+    """
+    [Public] Paginated case-insensitive substring search by cardName (includes all printings).
+    page >= 0 (default 0), 1 <= size <= 100 (default 20).
+    """
     searchCardsByName(cardName: String!, page: Int = 0, size: Int = 20): [Card!]!
+    """[Public] Returns a single card printing by cardId, or null if not found."""
     cardByCardId(cardId: ID!): Card
+    """[Public] Unpaginated exact case-insensitive lookup by rarity, sorted by cardName ascending."""
     cardsByRarity(rarity: String!): [Card!]!
+    """[Public] Unpaginated substring lookup by type line, sorted by cardName ascending."""
     cardsByType(type: String!): [Card!]!
+    """[Public] Unpaginated substring lookup by cardColors, sorted by cardName ascending."""
     cardsByColor(color: String!): [Card!]!
+    """[Public] Unpaginated substring lookup by cardColorIdentity, sorted by cardName ascending."""
     cardsByColorIdentity(colorIdentity: String!): [Card!]!
+    """[Public] Unpaginated exact case-insensitive lookup by set code, sorted by cardName ascending."""
     cardsBySet(set: String!): [Card!]!
+    """[Public] Unpaginated exact case-insensitive lookup by full set name, sorted by cardName ascending."""
     cardsBySetName(setName: String!): [Card!]!
+
+    """[Authenticated] Returns all collection entries owned by the currently authenticated user."""
     myInventory: [UserInventory!]!
 }
 
 # MUTATIONS
+
 type Mutation {
+    """[Public] Registers a new ROLE_USER account and returns a signed JWT + user profile."""
     registerUser(input: RegisterUserInput!): AuthPayload!
+    """[Public] Authenticates by username or email + password and returns a signed JWT + user profile."""
     login(input: LoginInput!): AuthPayload!
+    """[Authenticated] Updates the authenticated user's username, email, and/or password."""
     updateUserProfile(input: UpdateUserInput!): User!
+    """[Authenticated] Permanently deletes the authenticated user's account and associated data."""
     deleteAccount: Boolean!
+
+    """[Authenticated] Creates a new deck owned by the authenticated user. deckName: 1-100 non-blank chars."""
     createDeck(deckName: String!): Deck!
+    """[Authenticated, Owner] Permanently deletes a deck owned by the authenticated user."""
     deleteDeck(deckId: ID!): Boolean!
+    """
+    [Authenticated, Owner] Updates a deck's name (1-100 non-blank chars) and optionally its notes (max 2000 chars).
+    If `notes` is omitted/null, existing notes are preserved.
+    """
     updateDeck(deckId: ID!, deckName: String!, notes: String): Deck!
+    """
+    [Authenticated, Owner] Adds copies (1-999) of a card printing to a deck, incrementing quantity if already present.
+    """
     addCardToDeck(deckId: ID!, cardId: ID!, quantity: Int!): Deck!
+    """
+    [Authenticated, Owner] Decrements copies (1-999) of a card printing in a deck, removing the entry when quantity reaches <= 0.
+    Throws NOT_FOUND if the card is not in the deck.
+    """
     removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!): Deck!
+
+    """
+    [Authenticated] Adds copies (1-999) of a card printing to the user's collection (default isFoil = false),
+    incrementing quantity if the (userId, cardId, isFoil) entry already exists.
+    """
     addCardToInventory(cardId: ID!, quantity: Int!, isFoil: Boolean = false): UserInventory!
+    """
+    [Authenticated] Sets the exact quantity (0-999) for a (userId, cardId, isFoil) inventory entry.
+    Creates the entry if missing and quantity > 0; deletes the entry and returns null if quantity == 0.
+    """
     updateInventoryQuantity(cardId: ID!, quantity: Int!, isFoil: Boolean = false): UserInventory
+    """
+    [Authenticated] Decrements quantity (1-999) or deletes the entire (userId, cardId, isFoil) entry when
+    `quantity` is omitted/null or drops to <= 0. Returns true if an entry existed, false otherwise.
+    """
     removeCardFromInventory(cardId: ID!, quantity: Int, isFoil: Boolean = false): Boolean!
 }
 
 # SCHEMA
+
 schema {
     query: Query
     mutation: Mutation

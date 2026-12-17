@@ -18,3 +18,8 @@ Users will be able to access their collection online with several tools for orga
 **CI/CD**:
 - Docker
 - GitHub Actions
+
+### Documentation
+- [API Specification](docs/API.md) — GraphQL endpoints, authentication, permissions matrix, error contract, operations reference, and frontend integration examples.
+- [GraphQL Schema](server/src/main/resources/graphql/schema.graphqls) — Machine-readable schema with inline descriptions.
+- [Contributor & Agent Guidelines](AGENTS.md) — Rules for keeping backend, frontend, and API documentation in sync.
