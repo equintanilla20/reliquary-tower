@@ -201,6 +201,94 @@ type DeckValidationResult {
 }
 
 """
+Per-row ownership comparison for a card entry in a deck against the authenticated user's inventory.
+"""
+type DeckCardOwnership {
+    """ID of the card printing saved in the deck."""
+    cardId: ID!
+    """Card name."""
+    cardName: String!
+    """Deck zone containing this entry (`COMMANDER`, `MAINBOARD`, or `SIDEBOARD`)."""
+    zone: DeckZone!
+    """Number of copies required by this deck entry."""
+    needed: Int!
+    """Total copies the user owns across all printings and finishes (foil + non-foil) of this card name."""
+    ownedAnyPrinting: Int!
+    """Total copies the user owns of this exact printing `cardId` (foil + non-foil combined)."""
+    ownedExactPrinting: Int!
+    """Copies still missing for this row after allocating owned copies across zones in priority order."""
+    missing: Int!
+}
+
+"""
+Collection vs. deck ownership gap summary for the authenticated user (excludes MAYBEBOARD).
+"""
+type DeckOwnershipSummary {
+    """Total playable copies needed across COMMANDER, MAINBOARD, and SIDEBOARD."""
+    totalNeeded: Int!
+    """Total needed copies satisfied by any printing in the user's inventory (capped per card name)."""
+    totalOwned: Int!
+    """Total copies still missing (`totalNeeded - totalOwned`)."""
+    totalMissing: Int!
+    """Percentage of the deck owned (0.0 to 100.0, rounded to 2 decimal places; 100.0 for empty decks)."""
+    completionPercent: Float!
+    """Per-entry breakdown ordered COMMANDER -> MAINBOARD -> SIDEBOARD, then cardName ascending."""
+    cards: [DeckCardOwnership!]!
+}
+
+"""
+Single mana value bucket in a deck's non-land mana curve histogram.
+"""
+type ManaCurveBucket {
+    """Integer mana value (floored CMC)."""
+    cmc: Int!
+    """Total non-land card count at this mana value."""
+    count: Int!
+}
+
+"""
+Non-land card count for a single color bucket (`W`, `U`, `B`, `R`, `G`, or `C`).
+"""
+type ColorCount {
+    """Color code (`W`, `U`, `B`, `R`, `G`, or `C` for colorless non-land spells)."""
+    color: String!
+    """Number of non-land cards in COMMANDER + MAINBOARD matching this color."""
+    count: Int!
+}
+
+"""
+Card count for a single MTG primary card type.
+"""
+type TypeCount {
+    """Card type (`Creature`, `Instant`, `Sorcery`, `Artifact`, `Enchantment`, `Planeswalker`, `Land`, `Battle`)."""
+    type: String!
+    """Number of cards in COMMANDER + MAINBOARD whose front face has this type."""
+    count: Int!
+}
+
+"""
+Deck composition analytics computed over COMMANDER + MAINBOARD (plus all zone counts).
+"""
+type DeckStats {
+    """Total card count in MAINBOARD."""
+    mainboardCount: Int!
+    """Total card count in SIDEBOARD."""
+    sideboardCount: Int!
+    """Total card count in COMMANDER."""
+    commanderCount: Int!
+    """Total card count in MAYBEBOARD."""
+    maybeboardCount: Int!
+    """Weighted average CMC of non-land cards in COMMANDER + MAINBOARD (rounded to 2 decimal places)."""
+    averageCmc: Float!
+    """Non-land mana curve histogram sorted by `cmc` ascending."""
+    manaCurve: [ManaCurveBucket!]!
+    """Non-land spell color distribution across fixed W, U, B, R, G, C buckets."""
+    colorDistribution: [ColorCount!]!
+    """Card type breakdown across COMMANDER + MAINBOARD (non-zero types in canonical order)."""
+    typeBreakdown: [TypeCount!]!
+}
+
+"""
 A card entry within a deck, uniquely keyed by (deckId, cardId, zone).
 """
 type DeckCard {
@@ -315,6 +403,17 @@ type Query {
     and returns zone counts plus any violations. Non-blocking; throws NOT_FOUND if the deck does not exist.
     """
     validateDeck(deckId: ID!): DeckValidationResult!
+    """
+    [Authenticated] Compares any deck against the authenticated user's inventory (counting any printing
+    and finish in summary totals while exposing exact-printing counts per row). Excludes MAYBEBOARD.
+    Throws NOT_FOUND if the deck does not exist.
+    """
+    deckOwnership(deckId: ID!): DeckOwnershipSummary!
+    """
+    [Public] Computes deck analytics (zone counts, non-land mana curve, average CMC, WUBRG+C color
+    distribution, and card type breakdown). Throws NOT_FOUND if the deck does not exist.
+    """
+    deckStats(deckId: ID!): DeckStats!
 
     """[Public] Paginated list of all card printings sorted by cardName ascending. page >= 0, 1 <= size <= 100."""
     allCards(page: Int!, size: Int!): [Card!]!
