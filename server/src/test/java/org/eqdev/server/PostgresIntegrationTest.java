@@ -84,6 +84,7 @@ class PostgresIntegrationTest {
             String.class
         );
         assertTrue(indexes.contains("idx_card_name_trgm"));
+        assertTrue(indexes.contains("idx_card_name_lower"));
         assertTrue(indexes.contains("idx_card_type_trgm"));
         assertTrue(indexes.contains("idx_card_legalities_gin"));
         assertTrue(indexes.contains("uq_card_scryfall_id"));
@@ -220,6 +221,113 @@ class PostgresIntegrationTest {
         assertNotNull(forbiddenErrors);
         Map<String, Object> forbiddenExt = (Map<String, Object>) forbiddenErrors.get(0).get("extensions");
         assertEquals("FORBIDDEN", forbiddenExt.get("classification"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void deckFormatsZonesAndPreferredPrintings_ShouldPersistInPostgres() {
+        Card solRingCmd = cardRepository.save(buildCard(
+            "Sol Ring", "uncommon", "Artifact", 1.0, null, null, "cmd", "Commander",
+            Map.of("commander", "legal")
+        ));
+        Card solRingLea = cardRepository.save(buildCard(
+            "Sol Ring", "uncommon", "Artifact", 1.0, null, null, "lea", "Alpha",
+            Map.of("commander", "legal")
+        ));
+        Card bolt = cardRepository.save(buildCard(
+            "Lightning Bolt", "common", "Instant", 1.0, "R", "R", "lea", "Alpha",
+            Map.of("commander", "legal")
+        ));
+
+        // 1. Register user
+        Map<String, Object> registerResp = executeGraphQl("""
+            mutation {
+                registerUser(input: { username: "zone_mage", email: "zone_mage@example.com", password: "password123" }) {
+                    token
+                }
+            }
+            """, null);
+        String token = (String) ((Map<String, Object>) ((Map<String, Object>) registerResp.get("data")).get("registerUser")).get("token");
+
+        // 2. Browse printings via cardPrintings
+        Map<String, Object> printingsResp = executeGraphQl("""
+            query {
+                cardPrintings(cardName: "sol ring") {
+                    cardId
+                    cardSet
+                }
+            }
+            """, null);
+        List<Map<String, Object>> printings = (List<Map<String, Object>>) ((Map<String, Object>) printingsResp.get("data")).get("cardPrintings");
+        assertEquals(2, printings.size());
+        assertEquals(List.of("cmd", "lea"), printings.stream().map(p -> (String) p.get("cardSet")).toList());
+
+        // 3. Create COMMANDER deck
+        Map<String, Object> createResp = executeGraphQl("""
+            mutation {
+                createDeck(deckName: "Mono Red EDH", format: COMMANDER) {
+                    deckId
+                    format
+                }
+            }
+            """, token);
+        Map<String, Object> createdDeck = (Map<String, Object>) ((Map<String, Object>) createResp.get("data")).get("createDeck");
+        String deckId = (String) createdDeck.get("deckId");
+        assertEquals("COMMANDER", createdDeck.get("format"));
+
+        // 4. Add Bolt to BOTH MAINBOARD and SIDEBOARD (exercises V4 composite PK (deck_id, card_id, zone))
+        executeGraphQl("""
+            mutation {
+                main: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 3, zone: MAINBOARD) { deckId }
+                side: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: SIDEBOARD) { deckId }
+                ring: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: MAINBOARD) { deckId }
+            }
+            """.formatted(deckId, bolt.getCardId(), deckId, bolt.getCardId(), deckId, solRingCmd.getCardId()), token);
+
+        // 5. Move 1 copy of Bolt from MAINBOARD -> SIDEBOARD (merges into existing sideboard entry)
+        Map<String, Object> movedResp = executeGraphQl("""
+            mutation {
+                moveCardZone(deckId: "%s", cardId: "%d", fromZone: MAINBOARD, toZone: SIDEBOARD, quantity: 1) {
+                    cards { cardId quantity zone }
+                }
+            }
+            """.formatted(deckId, bolt.getCardId()), token);
+        List<Map<String, Object>> movedCards = (List<Map<String, Object>>) ((Map<String, Object>) ((Map<String, Object>) movedResp.get("data")).get("moveCardZone")).get("cards");
+        assertEquals(3, movedCards.size());
+
+        // 6. Swap Sol Ring printing from cmd -> lea in MAINBOARD
+        Map<String, Object> swapResp = executeGraphQl("""
+            mutation {
+                changeDeckCardPrinting(deckId: "%s", oldCardId: "%d", newCardId: "%d", zone: MAINBOARD) {
+                    cards {
+                        cardId
+                        quantity
+                        zone
+                        card { cardName cardSet }
+                    }
+                }
+            }
+            """.formatted(deckId, solRingCmd.getCardId(), solRingLea.getCardId()), token);
+        List<Map<String, Object>> swappedCards = (List<Map<String, Object>>) ((Map<String, Object>) ((Map<String, Object>) swapResp.get("data")).get("changeDeckCardPrinting")).get("cards");
+        Map<String, Object> swappedRing = swappedCards.stream()
+            .filter(c -> String.valueOf(solRingLea.getCardId()).equals(c.get("cardId")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(1, swappedRing.get("quantity"));
+        assertEquals("MAINBOARD", swappedRing.get("zone"));
+        assertEquals("lea", ((Map<String, Object>) swappedRing.get("card")).get("cardSet"));
+
+        // 7. Reject swapping to a different card name -> BAD_REQUEST
+        Map<String, Object> mismatchResp = executeGraphQl("""
+            mutation {
+                changeDeckCardPrinting(deckId: "%s", oldCardId: "%d", newCardId: "%d", zone: MAINBOARD) {
+                    deckId
+                }
+            }
+            """.formatted(deckId, solRingLea.getCardId(), bolt.getCardId()), token);
+        List<Map<String, Object>> mismatchErrors = (List<Map<String, Object>>) mismatchResp.get("errors");
+        assertNotNull(mismatchErrors);
+        assertEquals("BAD_REQUEST", ((Map<String, Object>) mismatchErrors.get(0).get("extensions")).get("classification"));
     }
 
     private Map<String, Object> executeGraphQl(String query, String bearerToken) {

@@ -133,4 +133,27 @@ public class CardServiceTest {
         assertTrue(result.isEmpty());
         verify(cardRepository, never()).findAllById(any());
     }
+
+    @Test
+    void getCardPrintings_ShouldReturnAllPrintingsForExactCardName() {
+        Card alphaRing = new Card();
+        alphaRing.setCardId(1L);
+        alphaRing.setCardName("Sol Ring");
+        alphaRing.setCardSet("lea");
+
+        Card cmdRing = new Card();
+        cmdRing.setCardId(2L);
+        cmdRing.setCardName("Sol Ring");
+        cmdRing.setCardSet("cmd");
+
+        when(cardRepository.findAllPrintingsByCardName("sol ring"))
+            .thenReturn(List.of(cmdRing, alphaRing));
+
+        List<CardResponse> result = cardService.getCardPrintings("sol ring");
+
+        assertEquals(2, result.size());
+        assertEquals("cmd", result.get(0).cardSet());
+        assertEquals("lea", result.get(1).cardSet());
+        verify(cardRepository).findAllPrintingsByCardName("sol ring");
+    }
 }

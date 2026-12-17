@@ -160,5 +160,129 @@ class DeckServiceTest {
 
         assertEquals("Golgari Rock", result.deckName());
         assertEquals("Sideboard needs Graveyard hate", result.notes());
+        assertEquals(DeckFormat.CASUAL, result.format());
+    }
+
+    @Test
+    void createDeck_WithCommanderFormat_ShouldPersistFormat() {
+        when(appUserRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(deckRepository.save(any(Deck.class))).thenAnswer(inv -> {
+            Deck saved = inv.getArgument(0);
+            saved.setDeckId(10L);
+            return saved;
+        });
+
+        DeckResponse result = deckService.createDeck("Atraxa Superfriends", 1L, DeckFormat.COMMANDER);
+
+        assertEquals(DeckFormat.COMMANDER, result.format());
+        assertEquals("Atraxa Superfriends", result.deckName());
+    }
+
+    @Test
+    void updateDeck_WithFormat_ShouldUpdateFormatAndPreserveWhenNull() {
+        testDeck.setFormat(DeckFormat.STANDARD);
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+        when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
+
+        DeckResponse preserved = deckService.updateDeck(1L, "Renamed", 1L, null, null);
+        assertEquals(DeckFormat.STANDARD, preserved.format());
+
+        DeckResponse changed = deckService.updateDeck(1L, "Renamed", 1L, DeckFormat.COMMANDER, null);
+        assertEquals(DeckFormat.COMMANDER, changed.format());
+    }
+
+    @Test
+    void addAndRemoveCard_AcrossDifferentZones_ShouldTrackZonesIndependently() {
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+        when(cardRepository.findById(100L)).thenReturn(Optional.of(testCard));
+        when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
+
+        deckService.addCardToDeck(1L, 100L, 3, DeckZone.MAINBOARD, 1L);
+        DeckResponse afterSideboard = deckService.addCardToDeck(1L, 100L, 1, DeckZone.SIDEBOARD, 1L);
+
+        assertEquals(2, afterSideboard.cards().size());
+
+        DeckResponse afterRemoval = deckService.removeCardFromDeck(1L, 100L, 1, DeckZone.SIDEBOARD, 1L);
+        assertEquals(1, afterRemoval.cards().size());
+        assertEquals(DeckZone.MAINBOARD, afterRemoval.cards().get(0).zone());
+        assertEquals(3, afterRemoval.cards().get(0).quantity());
+    }
+
+    @Test
+    void moveCardZone_PartialAndMerge_ShouldSplitAndCombineQuantities() {
+        testDeck.getDeckCards().add(new DeckCard(testDeck, testCard, 4, DeckZone.MAINBOARD));
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+        when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
+
+        DeckResponse split = deckService.moveCardZone(1L, 100L, DeckZone.MAINBOARD, DeckZone.SIDEBOARD, 1, 1L);
+        assertEquals(2, split.cards().size());
+        assertEquals(3, split.cards().stream().filter(c -> c.zone() == DeckZone.MAINBOARD).findFirst().orElseThrow().quantity());
+        assertEquals(1, split.cards().stream().filter(c -> c.zone() == DeckZone.SIDEBOARD).findFirst().orElseThrow().quantity());
+
+        DeckResponse merged = deckService.moveCardZone(1L, 100L, DeckZone.MAINBOARD, DeckZone.SIDEBOARD, null, 1L);
+        assertEquals(1, merged.cards().size());
+        assertEquals(DeckZone.SIDEBOARD, merged.cards().get(0).zone());
+        assertEquals(4, merged.cards().get(0).quantity());
+    }
+
+    @Test
+    void moveCardZone_SameZone_ShouldBeNoOp() {
+        testDeck.getDeckCards().add(new DeckCard(testDeck, testCard, 4, DeckZone.MAINBOARD));
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+
+        DeckResponse result = deckService.moveCardZone(1L, 100L, DeckZone.MAINBOARD, DeckZone.MAINBOARD, 2, 1L);
+        assertEquals(1, result.cards().size());
+        assertEquals(4, result.cards().get(0).quantity());
+        verify(deckRepository, never()).save(any());
+    }
+
+    @Test
+    void changeDeckCardPrinting_SameNameFullAndPartialSwap_ShouldSwapAndMerge() {
+        Card altBolt = new Card();
+        altBolt.setCardId(200L);
+        altBolt.setCardName("lightning bolt");
+        altBolt.setCardSet("m11");
+
+        testDeck.getDeckCards().add(new DeckCard(testDeck, testCard, 4, DeckZone.MAINBOARD));
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+        when(cardRepository.findById(200L)).thenReturn(Optional.of(altBolt));
+        when(deckRepository.save(any(Deck.class))).thenReturn(testDeck);
+
+        // Partial swap: 1 of 4 becomes printing 200
+        DeckResponse partial = deckService.changeDeckCardPrinting(1L, 100L, 200L, DeckZone.MAINBOARD, 1, 1L);
+        assertEquals(2, partial.cards().size());
+        assertEquals(3, partial.cards().stream().filter(c -> c.cardId().equals(100L)).findFirst().orElseThrow().quantity());
+        assertEquals(1, partial.cards().stream().filter(c -> c.cardId().equals(200L)).findFirst().orElseThrow().quantity());
+
+        // Swap remaining copies of 100 -> merges into existing 200 entry
+        DeckResponse merged = deckService.changeDeckCardPrinting(1L, 100L, 200L, DeckZone.MAINBOARD, null, 1L);
+        assertEquals(1, merged.cards().size());
+        assertEquals(200L, merged.cards().get(0).cardId());
+        assertEquals(4, merged.cards().get(0).quantity());
+    }
+
+    @Test
+    void changeDeckCardPrinting_DifferentCardName_ShouldThrowIllegalArgumentException() {
+        Card solRing = new Card();
+        solRing.setCardId(300L);
+        solRing.setCardName("Sol Ring");
+
+        testDeck.getDeckCards().add(new DeckCard(testDeck, testCard, 4, DeckZone.MAINBOARD));
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+        when(cardRepository.findById(300L)).thenReturn(Optional.of(solRing));
+
+        assertThrows(IllegalArgumentException.class, () ->
+            deckService.changeDeckCardPrinting(1L, 100L, 300L, DeckZone.MAINBOARD, null, 1L)
+        );
+        verify(deckRepository, never()).save(any());
+    }
+
+    @Test
+    void changeDeckCardPrinting_WrongUser_ShouldThrowDeckAccessDeniedException() {
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+
+        assertThrows(DeckAccessDeniedException.class, () ->
+            deckService.changeDeckCardPrinting(1L, 100L, 200L, DeckZone.MAINBOARD, null, 999L)
+        );
     }
 }

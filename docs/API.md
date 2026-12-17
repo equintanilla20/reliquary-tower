@@ -72,9 +72,9 @@ Authorization: Bearer <token>
 
 | Access Level | Operations |
 | :--- | :--- |
-| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `deckById`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
+| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `deckById`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
 | **Authenticated** (`ROLE_USER` or `ROLE_ADMIN`) | **Queries:** `me`, `myDecks`, `myInventory`<br>**Mutations:** `updateUserProfile`, `deleteAccount`, `createDeck`, `addCardToInventory`, `updateInventoryQuantity`, `removeCardFromInventory` |
-| **Authenticated + Resource Owner** | **Mutations:** `updateDeck`, `deleteDeck`, `addCardToDeck`, `removeCardFromDeck` |
+| **Authenticated + Resource Owner** | **Mutations:** `updateDeck`, `deleteDeck`, `addCardToDeck`, `removeCardFromDeck`, `moveCardZone`, `changeDeckCardPrinting` |
 | **Admin Only** (`ROLE_ADMIN`) | **Queries:** `allUsers`, `userByUsername`, `userByEmail`, `allDecks` |
 
 ---
@@ -128,9 +128,11 @@ GraphQL application errors are returned with **HTTP `200`** and a standard Graph
 - **`legalities`:** Always a non-null list (`[LegalityEntry!]!`) of `{ format, status }` pairs (e.g. `{ format: "standard", status: "legal" }`, `{ format: "commander", status: "banned" }`).
 - **Images:** Six optional Scryfall image URI fields: `imageUriSmall`, `imageUriNormal`, `imageUriLarge`, `imageUriPng`, `artCropUri`, `borderCropUri`.
 
-### `Deck` & `DeckCard`
+### `Deck`, `DeckCard`, `DeckFormat` & `DeckZone`
+- **`DeckFormat` enum:** `CASUAL` (default), `STANDARD`, `COMMANDER`.
+- **`DeckZone` enum:** `MAINBOARD` (default), `SIDEBOARD`, `COMMANDER`, `MAYBEBOARD`.
 - `createdAt` and `updatedAt` are ISO-8601 local timestamps (`LocalDateTime.toString()`, e.g. `"2026-12-17T01:15:00.123456"`), populated automatically by JPA auditing.
-- `Deck.cards` is always non-null (`[DeckCard!]!`).
+- `Deck.cards` is always non-null (`[DeckCard!]!`) and holds entries uniquely keyed by **`(deckId, cardId, zone)`**, allowing the same printing to be split across multiple zones (e.g. `MAINBOARD` and `SIDEBOARD`).
 - `DeckCard.card` is resolved via `@BatchMapping` (DataLoader), so requesting nested card fields across many deck entries executes a single batched query.
 
 ### `UserInventory`
@@ -192,6 +194,7 @@ All card queries are **public** and sorted by `cardName` ascending.
 | Query | Arguments & Validation | Returns & Behavior |
 | :--- | :--- | :--- |
 | `cardByCardId(cardId: ID!)` | `cardId`: numeric ID | `Card` (nullable). Returns `null` if no printing exists with that ID (does **not** throw `NOT_FOUND`). |
+| `cardPrintings(cardName: String!)` | `cardName`: non-blank | `[Card!]!`. Case-insensitive **exact** match on `cardName`, returning every available printing/art sorted by `cardSet` ascending then `cardId` ascending. Use this to populate a preferred-printing picker UI. |
 | `cardsByRarity(rarity: String!)` | `rarity`: non-blank | `[Card!]!`. Case-insensitive exact match on `cardRarity`. |
 | `cardsByType(type: String!)` | `type`: non-blank | `[Card!]!`. Case-insensitive substring match on `cardType`. |
 | `cardsByColor(color: String!)` | `color`: non-blank | `[Card!]!`. Case-insensitive substring match on `cardColors`. |
@@ -218,11 +221,13 @@ All deck mutations derive the acting user from the JWT and enforce ownership —
 
 | Mutation | Auth | Arguments & Validation | Returns & Behavior |
 | :--- | :--- | :--- | :--- |
-| `createDeck(deckName: String!)` | Authenticated | `deckName`: non-blank, max 100 chars | `Deck!`. Creates a new empty deck owned by the authenticated user. |
-| `updateDeck(deckId: ID!, deckName: String!, notes: String)` | Owner | `deckId`: numeric ID<br>`deckName`: non-blank, max 100 chars<br>`notes`: optional, max 2000 chars | `Deck!`. Updates `deckName`, and updates `notes` **only if `notes` is non-null** (omitting `notes` preserves existing notes; passing `""` clears them). Fails with `NOT_FOUND` or `FORBIDDEN`. |
+| `createDeck(deckName: String!, format: DeckFormat = CASUAL)` | Authenticated | `deckName`: non-blank, max 100 chars<br>`format`: optional `DeckFormat` (default `CASUAL`) | `Deck!`. Creates a new empty deck owned by the authenticated user. |
+| `updateDeck(deckId: ID!, deckName: String!, format: DeckFormat, notes: String)` | Owner | `deckId`: numeric ID<br>`deckName`: non-blank, max 100 chars<br>`format`: optional `DeckFormat`<br>`notes`: optional, max 2000 chars | `Deck!`. Updates `deckName`. Omitted/null `format` or `notes` preserve their existing values (passing `notes: ""` clears notes). Fails with `NOT_FOUND` or `FORBIDDEN`. |
 | `deleteDeck(deckId: ID!)` | Owner | `deckId`: numeric ID | `Boolean!`. Permanently deletes the deck and returns `true`. Fails with `NOT_FOUND` or `FORBIDDEN`. |
-| `addCardToDeck(deckId: ID!, cardId: ID!, quantity: Int!)` | Owner | `quantity`: `1..999` | `Deck!`. Increments quantity if `cardId` is already in the deck, otherwise adds a new `DeckCard` entry. Fails with `NOT_FOUND` (deck or card) or `FORBIDDEN`. |
-| `removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!)` | Owner | `quantity`: `1..999` | `Deck!`. Subtracts `quantity` from the existing deck entry; removes the entry completely if the resulting quantity is `<= 0`. Fails with `NOT_FOUND` if the deck does not exist or the card is not in the deck, or `FORBIDDEN` if not the owner. |
+| `addCardToDeck(deckId: ID!, cardId: ID!, quantity: Int!, zone: DeckZone = MAINBOARD)` | Owner | `quantity`: `1..999`<br>`zone`: optional `DeckZone` (default `MAINBOARD`) | `Deck!`. Increments quantity if `(cardId, zone)` is already in the deck, otherwise adds a new `DeckCard` entry. Fails with `NOT_FOUND` (deck or card) or `FORBIDDEN`. |
+| `removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!, zone: DeckZone = MAINBOARD)` | Owner | `quantity`: `1..999`<br>`zone`: optional `DeckZone` (default `MAINBOARD`) | `Deck!`. Subtracts `quantity` from `(cardId, zone)`; removes the entry completely if the resulting quantity is `<= 0`. Fails with `NOT_FOUND` if the deck does not exist or the card is not in that zone, or `FORBIDDEN` if not the owner. |
+| `moveCardZone(deckId: ID!, cardId: ID!, fromZone: DeckZone!, toZone: DeckZone!, quantity: Int)` | Owner | `fromZone`, `toZone`: `DeckZone!`<br>`quantity`: optional, `1..999` when provided | `Deck!`. Moves copies of `cardId` from `fromZone` to `toZone`. If `fromZone == toZone`, returns the deck unchanged. If `quantity` is omitted/null or `>= existing`, moves all copies; otherwise splits `quantity` copies and merges into `toZone` if already present. Fails with `NOT_FOUND` if the card is not in `fromZone`, or `FORBIDDEN`. |
+| `changeDeckCardPrinting(deckId: ID!, oldCardId: ID!, newCardId: ID!, zone: DeckZone = MAINBOARD, quantity: Int)` | Owner | `zone`: optional `DeckZone` (default `MAINBOARD`)<br>`quantity`: optional, `1..999` when provided | `Deck!`. Swaps a card's saved printing from `oldCardId` to `newCardId` within `zone`. Verifies both printings exist (`NOT_FOUND`) and share the same `cardName` case-insensitively (`BAD_REQUEST` if different cards). If `quantity` is omitted/null or `>= existing`, swaps all copies; otherwise swaps `quantity` copies and merges into `newCardId` if already present in `zone`. |
 
 ---
 
@@ -357,35 +362,82 @@ query SearchCards($filter: CardFilter!, $page: Int!, $size: Int!) {
 }
 ```
 
-#### 4. Create a Deck & Add Cards
+#### 4. Create a Deck, Add Cards to Zones & Choose Preferred Printing
 ```graphql
-mutation CreateDeck($deckName: String!) {
-  createDeck(deckName: $deckName) {
+mutation CreateDeck($deckName: String!, $format: DeckFormat) {
+  createDeck(deckName: $deckName, format: $format) {
     deckId
     deckName
+    format
     username
     createdAt
     cards {
       cardId
       quantity
+      zone
     }
   }
 }
 ```
 
 ```graphql
-mutation AddCardToDeck($deckId: ID!, $cardId: ID!, $quantity: Int!) {
-  addCardToDeck(deckId: $deckId, cardId: $cardId, quantity: $quantity) {
+mutation AddCardToDeck($deckId: ID!, $cardId: ID!, $quantity: Int!, $zone: DeckZone) {
+  addCardToDeck(deckId: $deckId, cardId: $cardId, quantity: $quantity, zone: $zone) {
     deckId
     deckName
+    format
     updatedAt
     cards {
       cardId
       quantity
+      zone
       card {
         cardName
         cardSet
         imageUriSmall
+      }
+    }
+  }
+}
+```
+
+```graphql
+query CardPrintings($cardName: String!) {
+  cardPrintings(cardName: $cardName) {
+    cardId
+    scryfallId
+    cardName
+    cardSet
+    cardSetName
+    artist
+    imageUriNormal
+  }
+}
+```
+
+```graphql
+mutation ChangePrinting(
+  $deckId: ID!
+  $oldCardId: ID!
+  $newCardId: ID!
+  $zone: DeckZone
+  $quantity: Int
+) {
+  changeDeckCardPrinting(
+    deckId: $deckId
+    oldCardId: $oldCardId
+    newCardId: $newCardId
+    zone: $zone
+    quantity: $quantity
+  ) {
+    deckId
+    cards {
+      cardId
+      quantity
+      zone
+      card {
+        cardName
+        cardSet
       }
     }
   }

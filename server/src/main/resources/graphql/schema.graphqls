@@ -1,3 +1,31 @@
+# ENUMS
+
+"""
+Supported MTG deck formats. Defaults to `CASUAL` for unrestricted decks.
+"""
+enum DeckFormat {
+    """Unrestricted casual deck without format legality rules."""
+    CASUAL
+    """60+ card constructed Standard format (up to 15-card sideboard, 4-copy limit)."""
+    STANDARD
+    """100-card singleton Commander (EDH) format with commander color identity rules."""
+    COMMANDER
+}
+
+"""
+Logical zones within a deck list.
+"""
+enum DeckZone {
+    """Primary playable deck."""
+    MAINBOARD
+    """Sideboard (e.g. up to 15 cards in Standard)."""
+    SIDEBOARD
+    """Designated commander slot(s) for Commander decks."""
+    COMMANDER
+    """Cards under consideration that do not count toward mainboard/sideboard totals."""
+    MAYBEBOARD
+}
+
 # TYPES
 
 """
@@ -92,26 +120,30 @@ type Deck {
     deckId: ID!
     """Display name of the deck (max 100 characters)."""
     deckName: String!
+    """Format ruleset for this deck (defaults to `CASUAL`)."""
+    format: DeckFormat!
     """Username of the deck's owner."""
     username: String!
     """ISO-8601 local timestamp when the deck was created."""
     createdAt: String
     """ISO-8601 local timestamp when the deck was last updated."""
     updatedAt: String
-    """Cards currently included in this deck."""
+    """Cards currently included in this deck across all zones."""
     cards: [DeckCard!]!
     """Optional free-text deck notes or primer (max 2000 characters)."""
     notes: String
 }
 
 """
-A card entry within a deck, pairing a printing ID with its copy count.
+A card entry within a deck, uniquely keyed by (deckId, cardId, zone).
 """
 type DeckCard {
     """ID of the card printing in this deck."""
     cardId: ID!
-    """Number of copies of this printing in the deck."""
+    """Number of copies of this printing in the specified zone."""
     quantity: Int!
+    """Deck zone containing these copies (`MAINBOARD`, `SIDEBOARD`, `COMMANDER`, or `MAYBEBOARD`)."""
+    zone: DeckZone!
     """Full card printing details (batch-loaded via DataLoader)."""
     card: Card!
 }
@@ -227,6 +259,11 @@ type Query {
     searchCardsByName(cardName: String!, page: Int = 0, size: Int = 20): [Card!]!
     """[Public] Returns a single card printing by cardId, or null if not found."""
     cardByCardId(cardId: ID!): Card
+    """
+    [Public] Returns all available printings for an exact cardName (case-insensitive),
+    sorted by cardSet ascending then cardId ascending, for preferred printing selection.
+    """
+    cardPrintings(cardName: String!): [Card!]!
     """[Public] Unpaginated exact case-insensitive lookup by rarity, sorted by cardName ascending."""
     cardsByRarity(rarity: String!): [Card!]!
     """[Public] Unpaginated substring lookup by type line, sorted by cardName ascending."""
@@ -256,24 +293,44 @@ type Mutation {
     """[Authenticated] Permanently deletes the authenticated user's account and associated data."""
     deleteAccount: Boolean!
 
-    """[Authenticated] Creates a new deck owned by the authenticated user. deckName: 1-100 non-blank chars."""
-    createDeck(deckName: String!): Deck!
+    """[Authenticated] Creates a new deck owned by the authenticated user. deckName: 1-100 non-blank chars; format defaults to CASUAL."""
+    createDeck(deckName: String!, format: DeckFormat = CASUAL): Deck!
     """[Authenticated, Owner] Permanently deletes a deck owned by the authenticated user."""
     deleteDeck(deckId: ID!): Boolean!
     """
-    [Authenticated, Owner] Updates a deck's name (1-100 non-blank chars) and optionally its notes (max 2000 chars).
-    If `notes` is omitted/null, existing notes are preserved.
+    [Authenticated, Owner] Updates a deck's name (1-100 non-blank chars) and optionally its format and notes (max 2000 chars).
+    Omitted/null `format` or `notes` preserve their existing values.
     """
-    updateDeck(deckId: ID!, deckName: String!, notes: String): Deck!
+    updateDeck(deckId: ID!, deckName: String!, format: DeckFormat, notes: String): Deck!
     """
-    [Authenticated, Owner] Adds copies (1-999) of a card printing to a deck, incrementing quantity if already present.
+    [Authenticated, Owner] Adds copies (1-999) of a card printing to a deck zone (default MAINBOARD),
+    incrementing quantity if that (cardId, zone) entry already exists.
     """
-    addCardToDeck(deckId: ID!, cardId: ID!, quantity: Int!): Deck!
+    addCardToDeck(deckId: ID!, cardId: ID!, quantity: Int!, zone: DeckZone = MAINBOARD): Deck!
     """
-    [Authenticated, Owner] Decrements copies (1-999) of a card printing in a deck, removing the entry when quantity reaches <= 0.
-    Throws NOT_FOUND if the card is not in the deck.
+    [Authenticated, Owner] Decrements copies (1-999) of a card printing in a deck zone (default MAINBOARD),
+    removing the entry when quantity reaches <= 0. Throws NOT_FOUND if the card is not in that zone.
     """
-    removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!): Deck!
+    removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!, zone: DeckZone = MAINBOARD): Deck!
+    """
+    [Authenticated, Owner] Moves copies of a card printing from `fromZone` to `toZone`.
+    If `quantity` is omitted/null or >= existing quantity, moves all copies; otherwise splits `quantity` copies (1-999)
+    and merges into `toZone` if already present. Throws NOT_FOUND if the card is not in `fromZone`.
+    """
+    moveCardZone(deckId: ID!, cardId: ID!, fromZone: DeckZone!, toZone: DeckZone!, quantity: Int): Deck!
+    """
+    [Authenticated, Owner] Swaps a deck card's printing from `oldCardId` to `newCardId` within `zone` (default MAINBOARD).
+    Both printings must share the same cardName (case-insensitive) or BAD_REQUEST is returned.
+    If `quantity` is omitted/null or >= existing quantity, swaps all copies; otherwise swaps `quantity` copies (1-999)
+    and merges into `newCardId` if already present in that zone.
+    """
+    changeDeckCardPrinting(
+        deckId: ID!
+        oldCardId: ID!
+        newCardId: ID!
+        zone: DeckZone = MAINBOARD
+        quantity: Int
+    ): Deck!
 
     """
     [Authenticated] Adds copies (1-999) of a card printing to the user's collection (default isFoil = false),

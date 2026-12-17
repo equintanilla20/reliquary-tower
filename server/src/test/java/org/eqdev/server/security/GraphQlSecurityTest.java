@@ -14,6 +14,7 @@ import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.DeckResponse;
 import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.exception.GlobalGraphQlExceptionHandler;
+import org.eqdev.server.model.DeckFormat;
 import org.eqdev.server.service.AppUserService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckService;
@@ -75,7 +76,7 @@ class GraphQlSecurityTest {
 
     @Test
     void publicDeckRead_WithoutAuth_ShouldSucceed() {
-        DeckResponse deck = new DeckResponse(1L, "Public Commander", "jace", null, null, null, List.of());
+        DeckResponse deck = new DeckResponse(1L, "Public Commander", DeckFormat.COMMANDER, "jace", null, null, null, List.of());
         when(deckService.getDeckById(1L)).thenReturn(deck);
 
         graphQlTester.document("""
@@ -201,7 +202,7 @@ class GraphQlSecurityTest {
     @Test
     @WithMockJwt(userId = 99L, username = "admin_user", roles = {"ROLE_ADMIN"})
     void allDecks_AsAdmin_ShouldSucceed() {
-        DeckResponse deck = new DeckResponse(1L, "Any Deck", "regular_user", null, null, null, List.of());
+        DeckResponse deck = new DeckResponse(1L, "Any Deck", DeckFormat.CASUAL, "regular_user", null, null, null, List.of());
         when(deckService.allDecks()).thenReturn(List.of(deck));
 
         graphQlTester.document("""
@@ -213,5 +214,23 @@ class GraphQlSecurityTest {
                 """)
             .execute()
             .path("allDecks[0].deckName").entity(String.class).isEqualTo("Any Deck");
+    }
+
+    @Test
+    void changeDeckCardPrinting_WithoutAuth_ShouldReturnUnauthorized() {
+        graphQlTester.document("""
+                mutation {
+                    changeDeckCardPrinting(deckId: "1", oldCardId: "100", newCardId: "200") {
+                        deckId
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.UNAUTHORIZED, errors.get(0).getErrorType());
+            });
+        verifyNoInteractions(deckService);
     }
 }
