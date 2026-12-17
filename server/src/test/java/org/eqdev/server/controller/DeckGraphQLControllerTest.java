@@ -13,11 +13,15 @@ import java.util.Set;
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.DeckCardResponse;
 import org.eqdev.server.dto.response.DeckResponse;
+import org.eqdev.server.dto.response.DeckValidationResponse;
+import org.eqdev.server.dto.response.DeckViolationResponse;
+import org.eqdev.server.dto.response.ViolationCode;
 import org.eqdev.server.model.DeckFormat;
 import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckService;
+import org.eqdev.server.service.DeckValidationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -35,6 +39,9 @@ class DeckGraphQLControllerTest {
 
     @MockitoBean
     private CardService cardService;
+
+    @MockitoBean
+    private DeckValidationService deckValidationService;
 
     @Test
     void deckById_WithNestedCardDetailsAcrossZones_ShouldBatchLoadCardsInSingleCall() {
@@ -247,5 +254,61 @@ class DeckGraphQLControllerTest {
             .execute()
             .path("myDecks[0].deckName").entity(String.class).isEqualTo("Dimir Control")
             .path("myDecks[0].format").entity(DeckFormat.class).isEqualTo(DeckFormat.STANDARD);
+    }
+
+    @Test
+    void validateDeck_ShouldReturnZoneCountsAndViolations() {
+        DeckValidationResponse validation = new DeckValidationResponse(
+            false,
+            DeckFormat.COMMANDER,
+            98,
+            0,
+            1,
+            3,
+            List.of(
+                DeckViolationResponse.deckLevel(
+                    ViolationCode.DECK_SIZE_TOO_SMALL,
+                    "Commander decks must have exactly 100 cards across COMMANDER and MAINBOARD (currently 99)",
+                    DeckZone.MAINBOARD
+                ),
+                DeckViolationResponse.cardLevel(
+                    ViolationCode.COLOR_IDENTITY_VIOLATION,
+                    "'Lightning Bolt' has color identity R outside the commander's color identity (U)",
+                    100L,
+                    "Lightning Bolt",
+                    DeckZone.MAINBOARD
+                )
+            )
+        );
+        when(deckValidationService.validateDeck(1L)).thenReturn(validation);
+
+        graphQlTester.document("""
+                query {
+                    validateDeck(deckId: "1") {
+                        valid
+                        format
+                        mainboardCount
+                        sideboardCount
+                        commanderCount
+                        maybeboardCount
+                        violations {
+                            code
+                            message
+                            cardId
+                            cardName
+                            zone
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("validateDeck.valid").entity(Boolean.class).isEqualTo(false)
+            .path("validateDeck.format").entity(DeckFormat.class).isEqualTo(DeckFormat.COMMANDER)
+            .path("validateDeck.mainboardCount").entity(Integer.class).isEqualTo(98)
+            .path("validateDeck.commanderCount").entity(Integer.class).isEqualTo(1)
+            .path("validateDeck.maybeboardCount").entity(Integer.class).isEqualTo(3)
+            .path("validateDeck.violations[0].code").entity(ViolationCode.class).isEqualTo(ViolationCode.DECK_SIZE_TOO_SMALL)
+            .path("validateDeck.violations[1].code").entity(ViolationCode.class).isEqualTo(ViolationCode.COLOR_IDENTITY_VIOLATION)
+            .path("validateDeck.violations[1].cardName").entity(String.class).isEqualTo("Lightning Bolt");
     }
 }

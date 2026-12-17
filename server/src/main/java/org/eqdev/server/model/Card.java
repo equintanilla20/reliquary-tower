@@ -3,7 +3,9 @@ package org.eqdev.server.model;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.hibernate.annotations.JdbcTypeCode;
@@ -147,6 +149,13 @@ public class Card {
         return this.legalities.entrySet().stream()
                 .map(entry -> new LegalityEntry(entry.getKey(), entry.getValue()))
                 .toList();
+    }
+
+    public Optional<String> getLegalityStatus(String format) {
+        if (this.legalities == null || format == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(this.legalities.get(format.toLowerCase(Locale.ROOT)));
     }
 
     // Setters

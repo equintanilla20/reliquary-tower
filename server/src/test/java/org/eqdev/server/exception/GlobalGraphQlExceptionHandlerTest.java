@@ -14,6 +14,7 @@ import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.AppUserService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckService;
+import org.eqdev.server.service.DeckValidationService;
 import org.eqdev.server.service.UserInventoryService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,9 @@ class GlobalGraphQlExceptionHandlerTest {
 
     @MockitoBean
     private DeckService deckService;
+
+    @MockitoBean
+    private DeckValidationService deckValidationService;
 
     @MockitoBean
     private UserInventoryService userInventoryService;

@@ -9,11 +9,13 @@ import java.util.stream.Collectors;
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.DeckCardResponse;
 import org.eqdev.server.dto.response.DeckResponse;
+import org.eqdev.server.dto.response.DeckValidationResponse;
 import org.eqdev.server.model.DeckFormat;
 import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.security.JwtService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckService;
+import org.eqdev.server.service.DeckValidationService;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -36,10 +38,16 @@ import lombok.extern.slf4j.Slf4j;
 public class DeckGraphQLController {
     private final DeckService deckService;
     private final CardService cardService;
+    private final DeckValidationService deckValidationService;
 
-    public DeckGraphQLController(DeckService deckService, CardService cardService) {
+    public DeckGraphQLController(
+        DeckService deckService,
+        CardService cardService,
+        DeckValidationService deckValidationService
+    ) {
         this.deckService = deckService;
         this.cardService = cardService;
+        this.deckValidationService = deckValidationService;
     }
 
     @QueryMapping
@@ -61,6 +69,12 @@ public class DeckGraphQLController {
     public DeckResponse deckById(@Argument Long deckId) {
         log.info("GraphQL Query received: deckById for deck ID: {}", deckId);
         return deckService.getDeckById(deckId);
+    }
+
+    @QueryMapping
+    public DeckValidationResponse validateDeck(@Argument Long deckId) {
+        log.info("GraphQL Query received: validateDeck for deck ID: {}", deckId);
+        return deckValidationService.validateDeck(deckId);
     }
 
     @QueryMapping
