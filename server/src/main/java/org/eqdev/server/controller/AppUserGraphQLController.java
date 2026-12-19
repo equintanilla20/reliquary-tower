@@ -38,40 +38,40 @@ public class AppUserGraphQLController {
     @PreAuthorize("isAuthenticated()")
     public UserResponse me(@AuthenticationPrincipal Jwt jwt) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Query received: me for user ID: {}", userId);
+        log.debug("GraphQL Query received: me for user ID: {}", userId);
         return appUserService.getById(userId);
     }
 
     @QueryMapping
     @PreAuthorize("hasRole('ADMIN')")
     public List<UserResponse> allUsers() {
-        log.info("GraphQL Query received: allUsers");
+        log.info("Admin action by user ID {}: allUsers", JwtService.extractUserIdOrNull(JwtService.currentJwtOrNull()));
         return appUserService.getAllUsers();
     }
 
     @QueryMapping
     @PreAuthorize("hasRole('ADMIN')")
     public UserResponse userByUsername(@Argument @NotBlank String username) {
-        log.info("GraphQL Query received: userByUsername for username: {}", username);
+        log.info("Admin action by user ID {}: userByUsername", JwtService.extractUserIdOrNull(JwtService.currentJwtOrNull()));
         return appUserService.getByUsername(username);
     }
 
     @QueryMapping
     @PreAuthorize("hasRole('ADMIN')")
     public UserResponse userByEmail(@Argument @NotBlank @Email String email) {
-        log.info("GraphQL Query received: userByEmail for email: {}", email);
+        log.info("Admin action by user ID {}: userByEmail", JwtService.extractUserIdOrNull(JwtService.currentJwtOrNull()));
         return appUserService.getByEmail(email);
     }
 
     @MutationMapping
     public AuthResponse registerUser(@Argument @Valid RegisterUser input) {
-        log.info("GraphQL Mutation received: registerUser for username: {}", input.username());
+        log.debug("GraphQL Mutation received: registerUser");
         return appUserService.registerUser(input);
     }
 
     @MutationMapping
     public AuthResponse login(@Argument @Valid LoginRequest input) {
-        log.info("GraphQL Mutation received: login for identifier: {}", input.usernameOrEmail());
+        log.debug("GraphQL Mutation received: login");
         return appUserService.login(input);
     }
 
@@ -79,7 +79,7 @@ public class AppUserGraphQLController {
     @PreAuthorize("isAuthenticated()")
     public Boolean deleteAccount(@AuthenticationPrincipal Jwt jwt) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Mutation received: deleteAccount for user ID: {}", userId);
+        log.debug("GraphQL Mutation received: deleteAccount for user ID: {}", userId);
         return appUserService.deleteUserAccount(userId);
     }
 
@@ -90,7 +90,7 @@ public class AppUserGraphQLController {
         @AuthenticationPrincipal Jwt jwt
     ) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Mutation received: updateUserProfile for user ID: {}", userId);
+        log.debug("GraphQL Mutation received: updateUserProfile for user ID: {}", userId);
         return appUserService.updateProfile(userId, input);
     }
 }

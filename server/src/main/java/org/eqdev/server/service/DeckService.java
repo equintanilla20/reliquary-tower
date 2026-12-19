@@ -22,7 +22,10 @@ import org.eqdev.server.security.DeckAccessPolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import lombok.extern.slf4j.Slf4j;
+
 @Service
+@Slf4j
 @Transactional
 public class DeckService {
     private final DeckRepository deckRepository;
@@ -83,13 +86,17 @@ public class DeckService {
         deck.setFormat(format != null ? format : DeckFormat.CASUAL);
         deck.setVisibility(visibility != null ? visibility : DeckVisibility.PUBLIC);
         deck.setUser(user);
-        return DeckResponse.from(deckRepository.save(deck));
+        Deck saved = deckRepository.save(deck);
+        log.info("Deck created: deckId={}, userId={}, format={}, visibility={}",
+            saved.getDeckId(), userId, saved.getFormat(), saved.getVisibility());
+        return DeckResponse.from(saved);
     }
 
     public boolean deleteDeck(Long deckId, Long userId) {
         Deck deck = findDeckEntityById(deckId);
         verifyDeckOwnership(deck, userId);
         deckRepository.deleteById(deckId);
+        log.info("Deck deleted: deckId={}, userId={}", deckId, userId);
         return true;
     }
 

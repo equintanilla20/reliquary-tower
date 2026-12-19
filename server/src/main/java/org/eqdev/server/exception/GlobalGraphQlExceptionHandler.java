@@ -28,7 +28,7 @@ public class GlobalGraphQlExceptionHandler extends DataFetcherExceptionResolverA
     @Override
     protected GraphQLError resolveToSingleError(Throwable ex, DataFetchingEnvironment env) {
         if (ex instanceof ResourceNotFoundException notFound) {
-            log.warn("Resource not found at {}: {}", env.getExecutionStepInfo().getPath(), notFound.getMessage());
+            log.debug("Resource not found at {}: {}", env.getExecutionStepInfo().getPath(), notFound.getMessage());
             return GraphqlErrorBuilder.newError(env)
                 .errorType(ErrorType.NOT_FOUND)
                 .message(notFound.getMessage())
@@ -83,7 +83,7 @@ public class GlobalGraphQlExceptionHandler extends DataFetcherExceptionResolverA
                 .map(v -> v.getPropertyPath() + ": " + v.getMessage())
                 .sorted()
                 .collect(Collectors.joining("; "));
-            log.warn("Validation failed at {}: {}", env.getExecutionStepInfo().getPath(), message);
+            log.debug("Validation failed at {}: {}", env.getExecutionStepInfo().getPath(), message);
             return GraphqlErrorBuilder.newError(env)
                 .errorType(ErrorType.BAD_REQUEST)
                 .message(message)

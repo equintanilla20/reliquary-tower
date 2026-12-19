@@ -26,7 +26,10 @@ import org.eqdev.server.security.DeckAccessPolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import lombok.extern.slf4j.Slf4j;
+
 @Service
+@Slf4j
 public class DeckImportExportService {
 
     private static final List<DeckZone> EXPORT_ZONE_ORDER = List.of(
@@ -140,6 +143,8 @@ public class DeckImportExportService {
         }
 
         Deck saved = deckRepository.save(deck);
+        log.info("Deck imported: deckId={}, userId={}, importedCount={}, unmatchedCount={}, replaceExisting={}",
+            deckId, userId, importedCount, unmatchedLines.size(), replaceExisting);
         return new DeckImportResultResponse(DeckResponse.from(saved), importedCount, unmatchedLines);
     }
 

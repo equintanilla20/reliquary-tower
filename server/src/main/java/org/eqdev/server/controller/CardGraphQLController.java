@@ -32,7 +32,7 @@ public class CardGraphQLController {
         @Argument @Min(0) int page,
         @Argument @Min(1) @Max(100) int size
     ) {
-        log.info("GraphQL Query received: allCards with page: {} and size: {}", page, size);
+        log.debug("GraphQL Query received: allCards with page: {} and size: {}", page, size);
         return cardService.allCards(page, size);
     }
 
@@ -42,7 +42,7 @@ public class CardGraphQLController {
         @Argument @Min(0) int page,
         @Argument @Min(1) @Max(100) int size
     ) {
-        log.info("GraphQL Query received: searchCards with filter: {}, page: {}, size: {}", filter, page, size);
+        log.debug("GraphQL Query received: searchCards with filter: {}, page: {}, size: {}", filter, page, size);
         return cardService.searchCardsAdvanced(filter, page, size);
     }
 
@@ -54,55 +54,55 @@ public class CardGraphQLController {
     ) {
         int pageNum = page != null ? page : 0;
         int pageSize = size != null ? size : 20;
-        log.info("GraphQL Query received: searchCardsByName for cardName: {}, page: {}, size: {}", cardName, pageNum, pageSize);
+        log.debug("GraphQL Query received: searchCardsByName for cardName: {}, page: {}, size: {}", cardName, pageNum, pageSize);
         return cardService.searchCardsByName(cardName, pageNum, pageSize);
     }
 
     @QueryMapping
     public Optional<CardResponse> cardByCardId(@Argument Long cardId) {
-        log.info("GraphQL Query received: cardByCardId for card ID: {}", cardId);
+        log.debug("GraphQL Query received: cardByCardId for card ID: {}", cardId);
         return cardService.getCardById(cardId);
     }
 
     @QueryMapping
     public List<CardResponse> cardPrintings(@Argument @NotBlank String cardName) {
-        log.info("GraphQL Query received: cardPrintings for cardName: {}", cardName);
+        log.debug("GraphQL Query received: cardPrintings for cardName: {}", cardName);
         return cardService.getCardPrintings(cardName);
     }
 
     @QueryMapping
     public List<CardResponse> cardsByRarity(@Argument @NotBlank String rarity) {
-        log.info("GraphQL Query received: cardsByRarity for rarity: {}", rarity);
+        log.debug("GraphQL Query received: cardsByRarity for rarity: {}", rarity);
         return cardService.searchCardsByRarity(rarity);
     }
 
     @QueryMapping
     public List<CardResponse> cardsByType(@Argument @NotBlank String type) {
-        log.info("GraphQL Query received: cardsByType for type: {}", type);
+        log.debug("GraphQL Query received: cardsByType for type: {}", type);
         return cardService.searchCardsByType(type);
     }
 
     @QueryMapping
     public List<CardResponse> cardsByColor(@Argument @NotBlank String color) {
-        log.info("GraphQL Query received: cardsByColor for color: {}", color);
+        log.debug("GraphQL Query received: cardsByColor for color: {}", color);
         return cardService.searchCardsByColor(color);
     }
 
     @QueryMapping
     public List<CardResponse> cardsByColorIdentity(@Argument @NotBlank String colorIdentity) {
-        log.info("GraphQL Query received: cardsByColorIdentity for color identity: {}", colorIdentity);
+        log.debug("GraphQL Query received: cardsByColorIdentity for color identity: {}", colorIdentity);
         return cardService.searchCardsByColorIdentity(colorIdentity);
     }
 
     @QueryMapping
     public List<CardResponse> cardsBySet(@Argument @NotBlank String set) {
-        log.info("GraphQL Query received: cardsBySet for set: {}", set);
+        log.debug("GraphQL Query received: cardsBySet for set: {}", set);
         return cardService.searchCardsBySet(set);
     }
 
     @QueryMapping
     public List<CardResponse> cardsBySetName(@Argument @NotBlank String setName) {
-        log.info("GraphQL Query received: cardsBySetName for set name: {}", setName);
+        log.debug("GraphQL Query received: cardsBySetName for set name: {}", setName);
         return cardService.searchCardsBySetName(setName);
     }
 }
