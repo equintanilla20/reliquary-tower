@@ -18,6 +18,11 @@ services:
       retries: 5
     networks:
       - mtg-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
   server:
     build:
       context: ./server
@@ -36,8 +41,11 @@ services:
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
-    volumes:
-      - ./server/logs:/app/logs
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 volumes:
   postgres_data:
     name: postgres_data

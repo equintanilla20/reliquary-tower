@@ -42,7 +42,7 @@ public class UserInventoryGraphQLController {
     @PreAuthorize("isAuthenticated()")
     public List<UserInventoryResponse> myInventory(@AuthenticationPrincipal Jwt jwt) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Query received: myInventory for user ID: {}", userId);
+        log.debug("GraphQL Query received: myInventory for user ID: {}", userId);
         return userInventoryService.getUserInventory(userId);
     }
 
@@ -56,7 +56,7 @@ public class UserInventoryGraphQLController {
     ) {
         Long userId = JwtService.extractUserId(jwt);
         boolean foil = Boolean.TRUE.equals(isFoil);
-        log.info("GraphQL Mutation received: addCardToInventory for user ID: {}, card ID: {}, quantity: {}, isFoil: {}",
+        log.debug("GraphQL Mutation received: addCardToInventory for user ID: {}, card ID: {}, quantity: {}, isFoil: {}",
             userId, cardId, quantity, foil);
         return userInventoryService.addCardToInventory(userId, cardId, quantity, foil);
     }
@@ -71,7 +71,7 @@ public class UserInventoryGraphQLController {
     ) {
         Long userId = JwtService.extractUserId(jwt);
         boolean foil = Boolean.TRUE.equals(isFoil);
-        log.info("GraphQL Mutation received: updateInventoryQuantity for user ID: {}, card ID: {}, quantity: {}, isFoil: {}",
+        log.debug("GraphQL Mutation received: updateInventoryQuantity for user ID: {}, card ID: {}, quantity: {}, isFoil: {}",
             userId, cardId, quantity, foil);
         return userInventoryService.updateInventoryQuantity(userId, cardId, quantity, foil);
     }
@@ -86,7 +86,7 @@ public class UserInventoryGraphQLController {
     ) {
         Long userId = JwtService.extractUserId(jwt);
         boolean foil = Boolean.TRUE.equals(isFoil);
-        log.info("GraphQL Mutation received: removeCardFromInventory for user ID: {}, card ID: {}, quantity: {}, isFoil: {}",
+        log.debug("GraphQL Mutation received: removeCardFromInventory for user ID: {}, card ID: {}, quantity: {}, isFoil: {}",
             userId, cardId, quantity, foil);
         return userInventoryService.removeCardFromInventory(userId, cardId, quantity, foil);
     }

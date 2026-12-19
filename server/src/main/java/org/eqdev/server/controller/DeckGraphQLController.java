@@ -65,7 +65,7 @@ public class DeckGraphQLController {
     @QueryMapping
     @PreAuthorize("hasRole('ADMIN')")
     public List<DeckResponse> allDecks() {
-        log.info("GraphQL Query received: allDecks");
+        log.info("Admin action by user ID {}: allDecks", JwtService.extractUserIdOrNull(JwtService.currentJwtOrNull()));
         return deckService.allDecks();
     }
 
@@ -73,21 +73,21 @@ public class DeckGraphQLController {
     @PreAuthorize("isAuthenticated()")
     public List<DeckResponse> myDecks(@AuthenticationPrincipal Jwt jwt) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Query received: myDecks for user ID: {}", userId);
+        log.debug("GraphQL Query received: myDecks for user ID: {}", userId);
         return deckService.allDecksForUserId(userId);
     }
 
     @QueryMapping
     public DeckResponse deckById(@Argument Long deckId) {
         Jwt jwt = JwtService.currentJwtOrNull();
-        log.info("GraphQL Query received: deckById for deck ID: {}", deckId);
+        log.debug("GraphQL Query received: deckById for deck ID: {}", deckId);
         return deckService.getDeckById(deckId, JwtService.extractUserIdOrNull(jwt), JwtService.isAdmin(jwt));
     }
 
     @QueryMapping
     public DeckValidationResponse validateDeck(@Argument Long deckId) {
         Jwt jwt = JwtService.currentJwtOrNull();
-        log.info("GraphQL Query received: validateDeck for deck ID: {}", deckId);
+        log.debug("GraphQL Query received: validateDeck for deck ID: {}", deckId);
         return deckValidationService.validateDeck(deckId, JwtService.extractUserIdOrNull(jwt), JwtService.isAdmin(jwt));
     }
 
@@ -98,28 +98,28 @@ public class DeckGraphQLController {
         @AuthenticationPrincipal Jwt jwt
     ) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Query received: deckOwnership for deck ID: {} by user ID: {}", deckId, userId);
+        log.debug("GraphQL Query received: deckOwnership for deck ID: {} by user ID: {}", deckId, userId);
         return deckAnalyticsService.getDeckOwnership(deckId, userId, JwtService.isAdmin(jwt));
     }
 
     @QueryMapping
     public DeckStatsResponse deckStats(@Argument Long deckId) {
         Jwt jwt = JwtService.currentJwtOrNull();
-        log.info("GraphQL Query received: deckStats for deck ID: {}", deckId);
+        log.debug("GraphQL Query received: deckStats for deck ID: {}", deckId);
         return deckAnalyticsService.getDeckStats(deckId, JwtService.extractUserIdOrNull(jwt), JwtService.isAdmin(jwt));
     }
 
     @QueryMapping
     public String exportDeckList(@Argument Long deckId) {
         Jwt jwt = JwtService.currentJwtOrNull();
-        log.info("GraphQL Query received: exportDeckList for deck ID: {}", deckId);
+        log.debug("GraphQL Query received: exportDeckList for deck ID: {}", deckId);
         return deckImportExportService.exportDeckList(deckId, JwtService.extractUserIdOrNull(jwt), JwtService.isAdmin(jwt));
     }
 
     @QueryMapping
     public List<DeckResponse> allDecksForUser(@Argument @NotBlank String username) {
         Jwt jwt = JwtService.currentJwtOrNull();
-        log.info("GraphQL Query received: allDecksForUser for username: {}", username);
+        log.debug("GraphQL Query received: allDecksForUser for username: {}", username);
         return deckService.allDecksForUser(username, JwtService.extractUserIdOrNull(jwt), JwtService.isAdmin(jwt));
     }
 
@@ -134,8 +134,8 @@ public class DeckGraphQLController {
         Long userId = JwtService.extractUserId(jwt);
         DeckFormat effectiveFormat = format != null ? format : DeckFormat.CASUAL;
         DeckVisibility effectiveVisibility = visibility != null ? visibility : DeckVisibility.PUBLIC;
-        log.info("GraphQL Mutation received: createDeck for deck name: {}, format: {}, visibility: {} by user ID: {}",
-            deckName, effectiveFormat, effectiveVisibility, userId);
+        log.debug("GraphQL Mutation received: createDeck with format: {}, visibility: {} by user ID: {}",
+            effectiveFormat, effectiveVisibility, userId);
         return deckService.createDeck(deckName, userId, effectiveFormat, effectiveVisibility);
     }
 
@@ -150,8 +150,8 @@ public class DeckGraphQLController {
         @AuthenticationPrincipal Jwt jwt
     ) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Mutation received: updateDeck for deck ID: {}, new name: {}, format: {}, visibility: {}",
-            deckId, deckName, format, visibility);
+        log.debug("GraphQL Mutation received: updateDeck for deck ID: {}, format: {}, visibility: {} by user ID: {}",
+            deckId, format, visibility, userId);
         return deckService.updateDeck(deckId, deckName, userId, format, notes, visibility);
     }
 
@@ -159,7 +159,7 @@ public class DeckGraphQLController {
     @PreAuthorize("isAuthenticated()")
     public boolean deleteDeck(@Argument Long deckId, @AuthenticationPrincipal Jwt jwt) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Mutation received: deleteDeck for deck ID: {}", deckId);
+        log.debug("GraphQL Mutation received: deleteDeck for deck ID: {} by user ID: {}", deckId, userId);
         return deckService.deleteDeck(deckId, userId);
     }
 
@@ -174,7 +174,7 @@ public class DeckGraphQLController {
     ) {
         Long userId = JwtService.extractUserId(jwt);
         DeckZone targetZone = zone != null ? zone : DeckZone.MAINBOARD;
-        log.info("GraphQL Mutation received: addCardToDeck for deck ID: {}, card ID: {}, quantity: {}, zone: {}",
+        log.debug("GraphQL Mutation received: addCardToDeck for deck ID: {}, card ID: {}, quantity: {}, zone: {}",
             deckId, cardId, quantity, targetZone);
         return deckService.addCardToDeck(deckId, cardId, quantity, targetZone, userId);
     }
@@ -190,7 +190,7 @@ public class DeckGraphQLController {
     ) {
         Long userId = JwtService.extractUserId(jwt);
         DeckZone targetZone = zone != null ? zone : DeckZone.MAINBOARD;
-        log.info("GraphQL Mutation received: removeCardFromDeck for deck ID: {}, card ID: {}, quantity: {}, zone: {}",
+        log.debug("GraphQL Mutation received: removeCardFromDeck for deck ID: {}, card ID: {}, quantity: {}, zone: {}",
             deckId, cardId, quantity, targetZone);
         return deckService.removeCardFromDeck(deckId, cardId, quantity, targetZone, userId);
     }
@@ -206,7 +206,7 @@ public class DeckGraphQLController {
         @AuthenticationPrincipal Jwt jwt
     ) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Mutation received: moveCardZone for deck ID: {}, card ID: {}, {} -> {}, quantity: {}",
+        log.debug("GraphQL Mutation received: moveCardZone for deck ID: {}, card ID: {}, {} -> {}, quantity: {}",
             deckId, cardId, fromZone, toZone, quantity);
         return deckService.moveCardZone(deckId, cardId, fromZone, toZone, quantity, userId);
     }
@@ -223,7 +223,7 @@ public class DeckGraphQLController {
     ) {
         Long userId = JwtService.extractUserId(jwt);
         DeckZone targetZone = zone != null ? zone : DeckZone.MAINBOARD;
-        log.info("GraphQL Mutation received: changeDeckCardPrinting for deck ID: {}, {} -> {}, zone: {}, quantity: {}",
+        log.debug("GraphQL Mutation received: changeDeckCardPrinting for deck ID: {}, {} -> {}, zone: {}, quantity: {}",
             deckId, oldCardId, newCardId, targetZone, quantity);
         return deckService.changeDeckCardPrinting(deckId, oldCardId, newCardId, targetZone, quantity, userId);
     }
@@ -238,7 +238,7 @@ public class DeckGraphQLController {
     ) {
         Long userId = JwtService.extractUserId(jwt);
         boolean replace = Boolean.TRUE.equals(replaceExisting);
-        log.info("GraphQL Mutation received: importDeckList for deck ID: {}, replaceExisting: {}", deckId, replace);
+        log.debug("GraphQL Mutation received: importDeckList for deck ID: {}, replaceExisting: {}", deckId, replace);
         return deckImportExportService.importDeckList(deckId, text, replace, userId);
     }
 

@@ -1,5 +1,6 @@
 package org.eqdev.server.service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.eqdev.server.dto.LoginRequest;
@@ -54,6 +55,7 @@ public class AppUserService {
         String encodedPassword = passwordEncoder.encode(input.password());
         AppUser newUser = new AppUser(input.username(), input.email(), encodedPassword, "ROLE_USER");
         AppUser savedUser = userRepository.save(newUser);
+        log.info("User registered: userId={}", savedUser.getId());
         return buildAuthResponse(savedUser);
     }
 
@@ -66,6 +68,7 @@ public class AppUserService {
         if (!passwordEncoder.matches(input.password(), user.getPassword())) {
             throw new InvalidCredentialsException("Invalid username or password");
         }
+        log.info("User logged in: userId={}", user.getId());
         return buildAuthResponse(user);
     }
 
@@ -74,6 +77,7 @@ public class AppUserService {
             throw new UserNotFoundException("User with ID " + id + " not found");
         }
         userRepository.deleteById(id);
+        log.info("User account deleted: userId={}", id);
         return true;
     }
 
@@ -81,22 +85,28 @@ public class AppUserService {
         AppUser user = userRepository.findById(userId)
             .orElseThrow(() -> new UserNotFoundException("User with ID " + userId + " not found"));
 
+        List<String> updatedFields = new ArrayList<>();
         if (input.username() != null && !input.username().equals(user.getUsername())) {
             if (userRepository.existsByUsername(input.username())) {
                 throw new DuplicateResourceException("Username already taken");
             }
             user.setUsername(input.username());
+            updatedFields.add("username");
         }
         if (input.email() != null && !input.email().equals(user.getEmail())) {
             if (userRepository.existsByEmail(input.email())) {
                 throw new DuplicateResourceException("Email already in use");
             }
             user.setEmail(input.email());
+            updatedFields.add("email");
         }
         if (input.password() != null) {
             user.setPassword(passwordEncoder.encode(input.password()));
+            updatedFields.add("password");
         }
-        return UserResponse.from(userRepository.save(user));
+        UserResponse saved = UserResponse.from(userRepository.save(user));
+        log.info("User profile updated: userId={}, fieldsChanged={}", userId, updatedFields);
+        return saved;
     }
 
     @Transactional(readOnly = true)
