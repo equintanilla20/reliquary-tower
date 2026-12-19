@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.DeckCardResponse;
+import org.eqdev.server.dto.response.DeckImportResultResponse;
 import org.eqdev.server.dto.response.DeckOwnershipSummaryResponse;
 import org.eqdev.server.dto.response.DeckResponse;
 import org.eqdev.server.dto.response.DeckStatsResponse;
@@ -17,6 +18,7 @@ import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.security.JwtService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckAnalyticsService;
+import org.eqdev.server.service.DeckImportExportService;
 import org.eqdev.server.service.DeckService;
 import org.eqdev.server.service.DeckValidationService;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -43,17 +45,20 @@ public class DeckGraphQLController {
     private final CardService cardService;
     private final DeckValidationService deckValidationService;
     private final DeckAnalyticsService deckAnalyticsService;
+    private final DeckImportExportService deckImportExportService;
 
     public DeckGraphQLController(
         DeckService deckService,
         CardService cardService,
         DeckValidationService deckValidationService,
-        DeckAnalyticsService deckAnalyticsService
+        DeckAnalyticsService deckAnalyticsService,
+        DeckImportExportService deckImportExportService
     ) {
         this.deckService = deckService;
         this.cardService = cardService;
         this.deckValidationService = deckValidationService;
         this.deckAnalyticsService = deckAnalyticsService;
+        this.deckImportExportService = deckImportExportService;
     }
 
     @QueryMapping
@@ -98,6 +103,12 @@ public class DeckGraphQLController {
     public DeckStatsResponse deckStats(@Argument Long deckId) {
         log.info("GraphQL Query received: deckStats for deck ID: {}", deckId);
         return deckAnalyticsService.getDeckStats(deckId);
+    }
+
+    @QueryMapping
+    public String exportDeckList(@Argument Long deckId) {
+        log.info("GraphQL Query received: exportDeckList for deck ID: {}", deckId);
+        return deckImportExportService.exportDeckList(deckId);
     }
 
     @QueryMapping
@@ -206,6 +217,20 @@ public class DeckGraphQLController {
         log.info("GraphQL Mutation received: changeDeckCardPrinting for deck ID: {}, {} -> {}, zone: {}, quantity: {}",
             deckId, oldCardId, newCardId, targetZone, quantity);
         return deckService.changeDeckCardPrinting(deckId, oldCardId, newCardId, targetZone, quantity, userId);
+    }
+
+    @MutationMapping
+    @PreAuthorize("isAuthenticated()")
+    public DeckImportResultResponse importDeckList(
+        @Argument Long deckId,
+        @Argument @NotBlank @Size(max = 50000) String text,
+        @Argument Boolean replaceExisting,
+        @AuthenticationPrincipal Jwt jwt
+    ) {
+        Long userId = JwtService.extractUserId(jwt);
+        boolean replace = Boolean.TRUE.equals(replaceExisting);
+        log.info("GraphQL Mutation received: importDeckList for deck ID: {}, replaceExisting: {}", deckId, replace);
+        return deckImportExportService.importDeckList(deckId, text, replace, userId);
     }
 
     @BatchMapping(typeName = "DeckCard", field = "card")

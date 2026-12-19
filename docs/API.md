@@ -72,9 +72,9 @@ Authorization: Bearer <token>
 
 | Access Level | Operations |
 | :--- | :--- |
-| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `deckById`, `validateDeck`, `deckStats`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
+| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `deckById`, `validateDeck`, `deckStats`, `exportDeckList`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
 | **Authenticated** (`ROLE_USER` or `ROLE_ADMIN`) | **Queries:** `me`, `myDecks`, `myInventory`, `deckOwnership`<br>**Mutations:** `updateUserProfile`, `deleteAccount`, `createDeck`, `addCardToInventory`, `updateInventoryQuantity`, `removeCardFromInventory` |
-| **Authenticated + Resource Owner** | **Mutations:** `updateDeck`, `deleteDeck`, `addCardToDeck`, `removeCardFromDeck`, `moveCardZone`, `changeDeckCardPrinting` |
+| **Authenticated + Resource Owner** | **Mutations:** `updateDeck`, `deleteDeck`, `addCardToDeck`, `removeCardFromDeck`, `moveCardZone`, `changeDeckCardPrinting`, `importDeckList` |
 | **Admin Only** (`ROLE_ADMIN`) | **Queries:** `allUsers`, `userByUsername`, `userByEmail`, `allDecks` |
 
 ---
@@ -228,6 +228,7 @@ All card queries are **public** and sorted by `cardName` ascending.
 | `validateDeck(deckId: ID!)` | Public | `deckId`: numeric ID | `DeckValidationResult!`. Evaluates the deck against its `DeckFormat` rules (`CASUAL`: always valid; `STANDARD`: `>= 60` mainboard, `<= 15` sideboard, no commander zone, 4-copy limit, `"standard"` legality; `COMMANDER`: 1 commander or 2 generic `Partner` commanders, Legendary Creature or `"can be your commander"`, exact 100 across `COMMANDER + MAINBOARD`, no sideboard, singleton, color identity subset, `"commander"` legality). Throws `NOT_FOUND` if the deck does not exist. |
 | `deckOwnership(deckId: ID!)` | Authenticated | `deckId`: numeric ID | `DeckOwnershipSummary!`. Compares any deck (own or public) against the authenticated user's inventory. Excludes `MAYBEBOARD`; counts any printing/finish in summary totals while returning `ownedExactPrinting` per row. Throws `NOT_FOUND` if the deck does not exist. |
 | `deckStats(deckId: ID!)` | Public | `deckId`: numeric ID | `DeckStats!`. Returns zone counts, non-land mana curve, average non-land CMC, WUBRG+C non-land color distribution, and front-face card type breakdown across `COMMANDER + MAINBOARD`. Throws `NOT_FOUND` if the deck does not exist. |
+| `exportDeckList(deckId: ID!)` | Public | `deckId`: numeric ID | `String!`. Exports the deck in clean Arena / Moxfield text grouped by non-empty zone (`Commander`, `Deck`, `Sideboard`, `Maybeboard`) with `(SET)` codes preserving saved preferred printings (empty string for an empty deck). Throws `NOT_FOUND` if the deck does not exist. |
 | `allDecksForUser(username: String!)` | Public | `username`: non-blank | `[Deck!]!`. Returns all decks belonging to `username` (empty list if none). |
 | `allDecks` | Admin | None | `[Deck!]!`. Returns every deck across all users. |
 
@@ -244,6 +245,7 @@ All deck mutations derive the acting user from the JWT and enforce ownership —
 | `removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!, zone: DeckZone = MAINBOARD)` | Owner | `quantity`: `1..999`<br>`zone`: optional `DeckZone` (default `MAINBOARD`) | `Deck!`. Subtracts `quantity` from `(cardId, zone)`; removes the entry completely if the resulting quantity is `<= 0`. Fails with `NOT_FOUND` if the deck does not exist or the card is not in that zone, or `FORBIDDEN` if not the owner. |
 | `moveCardZone(deckId: ID!, cardId: ID!, fromZone: DeckZone!, toZone: DeckZone!, quantity: Int)` | Owner | `fromZone`, `toZone`: `DeckZone!`<br>`quantity`: optional, `1..999` when provided | `Deck!`. Moves copies of `cardId` from `fromZone` to `toZone`. If `fromZone == toZone`, returns the deck unchanged. If `quantity` is omitted/null or `>= existing`, moves all copies; otherwise splits `quantity` copies and merges into `toZone` if already present. Fails with `NOT_FOUND` if the card is not in `fromZone`, or `FORBIDDEN`. |
 | `changeDeckCardPrinting(deckId: ID!, oldCardId: ID!, newCardId: ID!, zone: DeckZone = MAINBOARD, quantity: Int)` | Owner | `zone`: optional `DeckZone` (default `MAINBOARD`)<br>`quantity`: optional, `1..999` when provided | `Deck!`. Swaps a card's saved printing from `oldCardId` to `newCardId` within `zone`. Verifies both printings exist (`NOT_FOUND`) and share the same `cardName` case-insensitively (`BAD_REQUEST` if different cards). If `quantity` is omitted/null or `>= existing`, swaps all copies; otherwise swaps `quantity` copies and merges into `newCardId` if already present in `zone`. |
+| `importDeckList(deckId: ID!, text: String!, replaceExisting: Boolean = false)` | Owner | `text`: non-blank, max 50,000 chars<br>`replaceExisting`: optional (default `false`) | `DeckImportResult!`. Parses Arena / Moxfield text (section headers `Commander`, `Deck`/`Mainboard`, `Sideboard`, `Maybeboard`, `4x` prefixes, `(SET)` codes + collector numbers, `*F*` markers, `SB:` prefixes, split/DFC names + front-face DFC fallback) and applies resolved entries in one transaction. Prefers exact `(SET)` match and falls back to default printing if the card exists in another set. Returns `{ deck, importedCount, unmatchedLines }` without aborting valid cards on typos. Fails with `NOT_FOUND` or `FORBIDDEN`. |
 
 ---
 
@@ -507,6 +509,30 @@ query DeckOwnershipAndStats($deckId: ID!) {
     colorDistribution { color count }
     typeBreakdown { type count }
   }
+}
+```
+
+```graphql
+mutation ImportDeckList($deckId: ID!, $text: String!, $replaceExisting: Boolean) {
+  importDeckList(deckId: $deckId, text: $text, replaceExisting: $replaceExisting) {
+    importedCount
+    unmatchedLines
+    deck {
+      deckId
+      deckName
+      cards {
+        cardId
+        quantity
+        zone
+      }
+    }
+  }
+}
+```
+
+```graphql
+query ExportDeckList($deckId: ID!) {
+  exportDeckList(deckId: $deckId)
 }
 ```
 

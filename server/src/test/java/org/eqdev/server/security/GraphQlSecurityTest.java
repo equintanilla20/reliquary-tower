@@ -18,6 +18,7 @@ import org.eqdev.server.model.DeckFormat;
 import org.eqdev.server.service.AppUserService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckAnalyticsService;
+import org.eqdev.server.service.DeckImportExportService;
 import org.eqdev.server.service.DeckService;
 import org.eqdev.server.service.DeckValidationService;
 import org.eqdev.server.service.UserInventoryService;
@@ -59,6 +60,9 @@ class GraphQlSecurityTest {
 
     @MockitoBean
     private DeckAnalyticsService deckAnalyticsService;
+
+    @MockitoBean
+    private DeckImportExportService deckImportExportService;
 
     @MockitoBean
     private UserInventoryService userInventoryService;
@@ -258,5 +262,23 @@ class GraphQlSecurityTest {
                 assertEquals(ErrorType.UNAUTHORIZED, errors.get(0).getErrorType());
             });
         verifyNoInteractions(deckAnalyticsService);
+    }
+
+    @Test
+    void importDeckList_WithoutAuth_ShouldReturnUnauthorized() {
+        graphQlTester.document("""
+                mutation {
+                    importDeckList(deckId: "1", text: "4 Lightning Bolt") {
+                        importedCount
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.UNAUTHORIZED, errors.get(0).getErrorType());
+            });
+        verifyNoInteractions(deckImportExportService);
     }
 }

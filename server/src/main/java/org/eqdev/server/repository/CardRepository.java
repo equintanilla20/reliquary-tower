@@ -1,5 +1,6 @@
 package org.eqdev.server.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,4 +17,10 @@ public interface CardRepository extends JpaRepository<Card, Long>, JpaSpecificat
 
     @Query("SELECT c FROM Card c WHERE LOWER(c.cardName) = LOWER(:cardName) ORDER BY c.cardSet ASC, c.cardId ASC")
     List<Card> findAllPrintingsByCardName(@Param("cardName") String cardName);
+
+    @Query("SELECT c FROM Card c WHERE LOWER(c.cardName) IN :cardNames ORDER BY c.cardSet ASC, c.cardId ASC")
+    List<Card> findByCardNamesIgnoreCase(@Param("cardNames") Collection<String> cardNames);
+
+    @Query("SELECT c FROM Card c WHERE LOWER(c.cardName) LIKE CONCAT(LOWER(:frontFace), ' // %') ORDER BY c.cardSet ASC, c.cardId ASC")
+    List<Card> findByFrontFaceNameIgnoreCase(@Param("frontFace") String frontFace);
 }

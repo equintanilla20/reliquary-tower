@@ -14,6 +14,7 @@ import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.ColorCountResponse;
 import org.eqdev.server.dto.response.DeckCardOwnershipResponse;
 import org.eqdev.server.dto.response.DeckCardResponse;
+import org.eqdev.server.dto.response.DeckImportResultResponse;
 import org.eqdev.server.dto.response.DeckOwnershipSummaryResponse;
 import org.eqdev.server.dto.response.DeckResponse;
 import org.eqdev.server.dto.response.DeckStatsResponse;
@@ -27,6 +28,7 @@ import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckAnalyticsService;
+import org.eqdev.server.service.DeckImportExportService;
 import org.eqdev.server.service.DeckService;
 import org.eqdev.server.service.DeckValidationService;
 import org.junit.jupiter.api.Test;
@@ -52,6 +54,9 @@ class DeckGraphQLControllerTest {
 
     @MockitoBean
     private DeckAnalyticsService deckAnalyticsService;
+
+    @MockitoBean
+    private DeckImportExportService deckImportExportService;
 
     @Test
     void deckById_WithNestedCardDetailsAcrossZones_ShouldBatchLoadCardsInSingleCall() {
@@ -388,5 +393,48 @@ class DeckGraphQLControllerTest {
             .path("deckStats.averageCmc").entity(Double.class).isEqualTo(2.5)
             .path("deckStats.manaCurve[0].cmc").entity(Integer.class).isEqualTo(1)
             .path("deckStats.typeBreakdown[0].type").entity(String.class).isEqualTo("Instant");
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L, username = "mtg_pro")
+    void importDeckList_ShouldDelegateAndReturnResult() {
+        DeckResponse deck = new DeckResponse(
+            1L, "Burn", DeckFormat.STANDARD, "mtg_pro", null, null, null,
+            List.of(new DeckCardResponse(100L, 4, DeckZone.MAINBOARD))
+        );
+        DeckImportResultResponse importResult = new DeckImportResultResponse(deck, 4, List.of("1 Unknown Card"));
+        when(deckImportExportService.importDeckList(1L, "4 Lightning Bolt\n1 Unknown Card", false, 1L))
+            .thenReturn(importResult);
+
+        graphQlTester.document("""
+                mutation($text: String!) {
+                    importDeckList(deckId: "1", text: $text) {
+                        importedCount
+                        unmatchedLines
+                        deck {
+                            deckName
+                            cards { cardId quantity zone }
+                        }
+                    }
+                }
+                """)
+            .variable("text", "4 Lightning Bolt\n1 Unknown Card")
+            .execute()
+            .path("importDeckList.importedCount").entity(Integer.class).isEqualTo(4)
+            .path("importDeckList.unmatchedLines[0]").entity(String.class).isEqualTo("1 Unknown Card")
+            .path("importDeckList.deck.cards[0].cardId").entity(String.class).isEqualTo("100");
+    }
+
+    @Test
+    void exportDeckList_ShouldReturnFormattedText() {
+        when(deckImportExportService.exportDeckList(1L)).thenReturn("Deck\n4 Lightning Bolt (FDN)");
+
+        graphQlTester.document("""
+                query {
+                    exportDeckList(deckId: "1")
+                }
+                """)
+            .execute()
+            .path("exportDeckList").entity(String.class).isEqualTo("Deck\n4 Lightning Bolt (FDN)");
     }
 }

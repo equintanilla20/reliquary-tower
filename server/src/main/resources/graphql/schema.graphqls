@@ -289,6 +289,18 @@ type DeckStats {
 }
 
 """
+Result returned by `importDeckList`, pairing the updated deck with import metrics and any unmatched lines.
+"""
+type DeckImportResult {
+    """The updated deck after applying all resolved card entries."""
+    deck: Deck!
+    """Total number of card copies imported across all zones."""
+    importedCount: Int!
+    """Original trimmed input lines that could not be parsed or matched to any card in the catalog."""
+    unmatchedLines: [String!]!
+}
+
+"""
 A card entry within a deck, uniquely keyed by (deckId, cardId, zone).
 """
 type DeckCard {
@@ -414,6 +426,12 @@ type Query {
     distribution, and card type breakdown). Throws NOT_FOUND if the deck does not exist.
     """
     deckStats(deckId: ID!): DeckStats!
+    """
+    [Public] Exports a deck into clean MTG Arena / Moxfield text format grouped by non-empty zone
+    (`Commander`, `Deck`, `Sideboard`, `Maybeboard`) including set codes for saved preferred printings.
+    Throws NOT_FOUND if the deck does not exist.
+    """
+    exportDeckList(deckId: ID!): String!
 
     """[Public] Paginated list of all card printings sorted by cardName ascending. page >= 0, 1 <= size <= 100."""
     allCards(page: Int!, size: Int!): [Card!]!
@@ -501,6 +519,14 @@ type Mutation {
         zone: DeckZone = MAINBOARD
         quantity: Int
     ): Deck!
+    """
+    [Authenticated, Owner] Bulk-imports cards from Arena / Moxfield text into a deck in a single transaction.
+    Supports section headers (`Commander`, `Deck`/`Mainboard`, `Sideboard`, `Maybeboard`), `4x` prefixes,
+    optional `(SET)` codes & collector numbers, `SB:` prefixes, and split/DFC names.
+    When `replaceExisting` is true, existing deck cards are replaced; otherwise quantities are merged.
+    Unparseable or unknown lines are returned in `unmatchedLines` without aborting valid cards.
+    """
+    importDeckList(deckId: ID!, text: String!, replaceExisting: Boolean = false): DeckImportResult!
 
     """
     [Authenticated] Adds copies (1-999) of a card printing to the user's collection (default isFoil = false),

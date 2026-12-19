@@ -9,6 +9,7 @@ import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.AppUserService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckAnalyticsService;
+import org.eqdev.server.service.DeckImportExportService;
 import org.eqdev.server.service.DeckService;
 import org.eqdev.server.service.DeckValidationService;
 import org.eqdev.server.service.UserInventoryService;
@@ -49,6 +50,9 @@ class GraphQlValidationTest {
 
     @MockitoBean
     private DeckAnalyticsService deckAnalyticsService;
+
+    @MockitoBean
+    private DeckImportExportService deckImportExportService;
 
     @MockitoBean
     private UserInventoryService userInventoryService;
@@ -278,5 +282,24 @@ class GraphQlValidationTest {
                 assertEquals(ErrorType.BAD_REQUEST, errors.get(0).getErrorType());
             });
         verifyNoInteractions(deckService);
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L)
+    void importDeckList_BlankText_ShouldReturnBadRequest() {
+        graphQlTester.document("""
+                mutation {
+                    importDeckList(deckId: "1", text: "   ") {
+                        importedCount
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.BAD_REQUEST, errors.get(0).getErrorType());
+            });
+        verifyNoInteractions(deckImportExportService);
     }
 }
