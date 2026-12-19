@@ -1,10 +1,15 @@
+import gzip
+import io
 import json
 import unittest
 
 from scripts.sync_scryfall import (
     CARD_COLUMNS,
+    SCRYFALL_HEADERS,
+    iter_cards_from_binary_stream,
     iter_parsed_cards,
     parse_card,
+    resolve_download_uri,
     rows_to_csv_chunk,
     should_include_card,
 )
@@ -128,6 +133,32 @@ class SyncScryfallTests(unittest.TestCase):
         self.assertIn("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", csv_text)
         self.assertIn('"Line 1\nLine 2"', csv_text)
         self.assertIn('"{""commander"":""legal""}"', csv_text)
+
+    def test_scryfall_headers_include_required_user_agent_and_accept(self):
+        self.assertTrue(SCRYFALL_HEADERS.get("User-Agent"))
+        self.assertIn("application/json", SCRYFALL_HEADERS.get("Accept", ""))
+
+    def test_resolve_download_uri_prefers_jsonl_and_falls_back_to_download_uri(self):
+        self.assertEqual(
+            resolve_download_uri({"jsonl_download_uri": "https://data.scryfall.io/a.jsonl.gz"}),
+            "https://data.scryfall.io/a.jsonl.gz",
+        )
+        self.assertEqual(
+            resolve_download_uri({"download_uri": "https://data.scryfall.io/a.json"}),
+            "https://data.scryfall.io/a.json",
+        )
+        with self.assertRaises(RuntimeError):
+            resolve_download_uri({"object": "bulk_data"})
+
+    def test_iter_cards_from_binary_stream_handles_gzipped_jsonl_and_json_array(self):
+        jsonl_bytes = b'{"id":"1","name":"Sol Ring"}\n{"id":"2","name":"Lightning Bolt"}\n'
+        gz_jsonl = gzip.compress(jsonl_bytes)
+        cards_from_gz = list(iter_cards_from_binary_stream(io.BytesIO(gz_jsonl)))
+        self.assertEqual([c["name"] for c in cards_from_gz], ["Sol Ring", "Lightning Bolt"])
+
+        json_array = b'[{"id":"1","name":"Plains"},{"id":"2","name":"Island"}]'
+        cards_from_array = list(iter_cards_from_binary_stream(io.BytesIO(json_array)))
+        self.assertEqual([c["name"] for c in cards_from_array], ["Plains", "Island"])
 
 
 if __name__ == "__main__":
