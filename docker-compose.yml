@@ -10,7 +10,7 @@ services:
     volumes:
       # - postgres_data:/var/lib/postgresql/reliquary-tower_data
       - postgres_data:/var/lib/postgresql/data
-      - ./db_init_scripts:/docker-entrypoint-initdb.d
+      # - ./db_init_scripts:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d reliquary-tower-db"]
       interval: 5s

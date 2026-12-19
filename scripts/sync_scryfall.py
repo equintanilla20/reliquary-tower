@@ -20,15 +20,20 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import io
 import json
 import os
 import sys
 import urllib.request
-from typing import Any, Iterable, Iterator, Optional
+from typing import Any, BinaryIO, Iterable, Iterator, Optional
 
 SCRYFALL_BULK_API = "https://api.scryfall.com/bulk-data/default-cards"
 USER_AGENT = "ReliquaryTowerSync/1.0 (https://github.com/equintanilla20/reliquary-tower)"
+SCRYFALL_HEADERS = {
+    "User-Agent": USER_AGENT,
+    "Accept": "application/json;q=0.9,*/*;q=0.8",
+}
 
 EXCLUDED_LAYOUTS = frozenset({
     "token",
@@ -192,20 +197,86 @@ def rows_to_csv_chunk(rows: Iterable[tuple[Any, ...]]) -> str:
     return buf.getvalue()
 
 
-def fetch_scryfall_bulk_cards() -> list[dict[str, Any]]:
-    req = urllib.request.Request(SCRYFALL_BULK_API, headers={"User-Agent": USER_AGENT})
+def resolve_download_uri(meta: dict[str, Any]) -> str:
+    uri = meta.get("jsonl_download_uri") or meta.get("download_uri")
+    if not uri:
+        raise RuntimeError(
+            f"Scryfall bulk-data response missing download URI; available keys: {sorted(meta.keys())}"
+        )
+    return str(uri)
+
+
+class _PrefixedBinaryStream(io.RawIOBase):
+    """Prepends already-read header bytes back onto any binary stream with .read()."""
+
+    def __init__(self, prefix: bytes, underlying: BinaryIO) -> None:
+        self._prefix = prefix
+        self._underlying = underlying
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, b: bytearray | memoryview) -> int:
+        if self._prefix:
+            n = min(len(b), len(self._prefix))
+            b[:n] = self._prefix[:n]
+            self._prefix = self._prefix[n:]
+            return n
+        chunk = self._underlying.read(len(b))
+        if not chunk:
+            return 0
+        n = len(chunk)
+        b[:n] = chunk
+        return n
+
+
+def iter_cards_from_binary_stream(raw_stream: BinaryIO) -> Iterator[dict[str, Any]]:
+    """Stream Scryfall card objects from JSON array or JSONL, transparently handling gzip."""
+    magic = raw_stream.read(2)
+    if not magic:
+        return
+
+    replayed = io.BufferedReader(_PrefixedBinaryStream(magic, raw_stream))
+    stream: BinaryIO = gzip.GzipFile(fileobj=replayed, mode="rb") if magic == b"\x1f\x8b" else replayed
+
+    text_stream = io.TextIOWrapper(stream, encoding="utf-8")
+    first_line = ""
+    for line in text_stream:
+        stripped = line.strip()
+        if stripped:
+            first_line = stripped
+            break
+
+    if not first_line:
+        return
+
+    if first_line.startswith("["):
+        rest = text_stream.read()
+        data = json.loads(first_line + "\n" + rest)
+        for item in data:
+            yield item
+    else:
+        yield json.loads(first_line)
+        for line in text_stream:
+            stripped = line.strip()
+            if stripped:
+                yield json.loads(stripped)
+
+
+def fetch_scryfall_bulk_cards() -> Iterator[dict[str, Any]]:
+    req = urllib.request.Request(SCRYFALL_BULK_API, headers=SCRYFALL_HEADERS)
     with urllib.request.urlopen(req) as resp:
         meta = json.loads(resp.read().decode("utf-8"))
-    download_uri = meta["download_uri"]
-    print(f"Downloading Scryfall bulk data from {download_uri} ...", file=sys.stderr)
-    dl_req = urllib.request.Request(download_uri, headers={"User-Agent": USER_AGENT})
+    download_uri = resolve_download_uri(meta)
+    print(f"Streaming Scryfall bulk data from {download_uri} ...", file=sys.stderr)
+    dl_req = urllib.request.Request(download_uri, headers=SCRYFALL_HEADERS)
     with urllib.request.urlopen(dl_req) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        yield from iter_cards_from_binary_stream(resp)
 
 
-def load_local_cards(file_path: str) -> list[dict[str, Any]]:
-    with open(file_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+def load_local_cards(file_path: str) -> Iterator[dict[str, Any]]:
+    with open(file_path, "rb") as f:
+        yield from iter_cards_from_binary_stream(f)
 
 
 def sync_rows_to_postgres(database_url: str, rows: Iterable[tuple[Any, ...]], batch_size: int = 5000) -> int:
