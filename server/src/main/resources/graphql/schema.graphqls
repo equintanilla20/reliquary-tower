@@ -48,7 +48,7 @@ enum ViolationCode {
     COMMANDER_REQUIRED
     """Commander deck has more than 2 commanders or duplicate copies in the COMMANDER zone."""
     INVALID_COMMANDER_COUNT
-    """Card in the COMMANDER zone is not a Legendary Creature and does not state 'can be your commander'."""
+    """Card in the COMMANDER zone is not an eligible commander (Legendary Creature, 'can be your commander', or Background paired with Choose a Background)."""
     INVALID_COMMANDER_TYPE
     """Two designated commanders cannot be legally paired together."""
     INVALID_COMMANDER_PAIRING

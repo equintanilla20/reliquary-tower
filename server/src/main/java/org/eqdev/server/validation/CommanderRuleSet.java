@@ -119,6 +119,7 @@ public class CommanderRuleSet implements DeckFormatRuleSet {
             return;
         }
 
+        boolean validBackgroundPair = false;
         if (commanderCount > 2) {
             violations.add(DeckViolationResponse.deckLevel(
                 ViolationCode.INVALID_COMMANDER_COUNT,
@@ -135,15 +136,21 @@ public class CommanderRuleSet implements DeckFormatRuleSet {
                 DeckZone.COMMANDER
             ));
         } else if (commanderEntries.size() == 2 && commanderCount == 2) {
-            pairingValidator.validatePairing(
-                commanderEntries.get(0).getCard(),
-                commanderEntries.get(1).getCard()
-            ).ifPresent(violations::add);
+            Card first = commanderEntries.get(0).getCard();
+            Card second = commanderEntries.get(1).getCard();
+            validBackgroundPair = pairingValidator.isValidBackgroundPair(first, second);
+            pairingValidator.validatePairing(first, second).ifPresent(violations::add);
         }
 
         for (DeckCard commanderEntry : commanderEntries) {
             Card commander = commanderEntry.getCard();
-            if (commander != null && !isEligibleCommander(commander)) {
+            if (commander == null) {
+                continue;
+            }
+            if (validBackgroundPair && pairingValidator.isLegendaryBackground(commander)) {
+                continue;
+            }
+            if (!isEligibleCommander(commander)) {
                 violations.add(DeckViolationResponse.cardLevel(
                     ViolationCode.INVALID_COMMANDER_TYPE,
                     String.format(
