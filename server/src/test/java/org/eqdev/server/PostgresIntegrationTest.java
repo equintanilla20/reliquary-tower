@@ -631,6 +631,70 @@ class PostgresIntegrationTest {
         assertEquals(3, replacedCards.size());
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void validateDeck_ChooseABackgroundCommanderPairing_ShouldCombineColorIdentitiesInPostgres() {
+        Card wilson = buildCard(
+            "Wilson, Refined Grizzly", "uncommon", "Legendary Creature — Bear Warrior", 2.0, "G", "G", "clb", "Battle for Baldur's Gate",
+            Map.of("commander", "legal")
+        );
+        wilson.setCardKeywords("Choose a Background");
+        wilson.setCardText("Choose a Background");
+        wilson = cardRepository.save(wilson);
+
+        Card cultist = cardRepository.save(buildCard(
+            "Cultist of the Absolute", "rare", "Legendary Enchantment — Background", 1.0, "B", "B", "clb", "Battle for Baldur's Gate",
+            Map.of("commander", "legal")
+        ));
+        Card forest = cardRepository.save(buildCard(
+            "Forest", "common", "Basic Land — Forest", 0.0, null, "G", "fdn", "Foundations",
+            Map.of("commander", "legal")
+        ));
+        Card swamp = cardRepository.save(buildCard(
+            "Swamp", "common", "Basic Land — Swamp", 0.0, null, "B", "fdn", "Foundations",
+            Map.of("commander", "legal")
+        ));
+
+        Map<String, Object> registerResp = executeGraphQl("""
+            mutation {
+                registerUser(input: { username: "bg_mage", email: "bg_mage@example.com", password: "password123" }) {
+                    token
+                }
+            }
+            """, null);
+        String token = (String) ((Map<String, Object>) ((Map<String, Object>) registerResp.get("data")).get("registerUser")).get("token");
+
+        Map<String, Object> createResp = executeGraphQl("""
+            mutation { createDeck(deckName: "Golgari Bear", format: COMMANDER) { deckId } }
+            """, token);
+        String deckId = (String) ((Map<String, Object>) ((Map<String, Object>) createResp.get("data")).get("createDeck")).get("deckId");
+
+        executeGraphQl("""
+            mutation {
+                c1: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: COMMANDER) { deckId }
+                c2: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: COMMANDER) { deckId }
+                f: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 49, zone: MAINBOARD) { deckId }
+                s: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 49, zone: MAINBOARD) { deckId }
+            }
+            """.formatted(deckId, wilson.getCardId(), deckId, cultist.getCardId(), deckId, forest.getCardId(), deckId, swamp.getCardId()), token);
+
+        Map<String, Object> valResp = executeGraphQl("""
+            query {
+                validateDeck(deckId: "%s") {
+                    valid
+                    commanderCount
+                    mainboardCount
+                    violations { code message }
+                }
+            }
+            """.formatted(deckId), null);
+        Map<String, Object> result = (Map<String, Object>) ((Map<String, Object>) valResp.get("data")).get("validateDeck");
+        assertEquals(true, result.get("valid"));
+        assertEquals(2, result.get("commanderCount"));
+        assertEquals(98, result.get("mainboardCount"));
+        assertTrue(((List<?>) result.get("violations")).isEmpty());
+    }
+
     private Map<String, Object> executeGraphQlWithVariables(String query, Map<String, Object> variables, String bearerToken) {
         RestClient.RequestBodySpec req = restClient.post()
             .uri("/graphql")

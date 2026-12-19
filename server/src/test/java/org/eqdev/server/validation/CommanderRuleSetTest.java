@@ -148,6 +148,76 @@ class CommanderRuleSetTest {
         assertFalse(codes.contains(ViolationCode.COLOR_IDENTITY_VIOLATION));
     }
 
+    @Test
+    void chooseABackgroundAndBackground_ShouldBeValidAndCombineColorIdentities() {
+        Deck deck = buildDeck();
+        Card wilson = cmdCard(1L, "Wilson, Refined Grizzly", "Legendary Creature — Bear Warrior", "G",
+            "Choose a Background", "Choose a Background", "legal");
+        Card cultist = cmdCard(2L, "Cultist of the Absolute", "Legendary Enchantment — Background", "B",
+            null, "Commander creatures you own get +3/+3.", "legal");
+        Card forest = cmdCard(3L, "Forest", "Basic Land — Forest", "G", null, null, "legal");
+        Card swamp = cmdCard(4L, "Swamp", "Basic Land — Swamp", "B", null, null, "legal");
+
+        deck.getDeckCards().add(new DeckCard(deck, wilson, 1, DeckZone.COMMANDER));
+        deck.getDeckCards().add(new DeckCard(deck, cultist, 1, DeckZone.COMMANDER));
+        deck.getDeckCards().add(new DeckCard(deck, forest, 49, DeckZone.MAINBOARD));
+        deck.getDeckCards().add(new DeckCard(deck, swamp, 49, DeckZone.MAINBOARD));
+
+        List<DeckViolationResponse> violations = commanderRuleSet.validate(deck);
+
+        assertTrue(violations.isEmpty(), () -> "Expected valid Background deck, got: " + violations);
+    }
+
+    @Test
+    void standaloneBackgroundWithoutChooseABackground_ShouldFailInvalidCommanderType() {
+        Deck deck = buildDeck();
+        Card cultist = cmdCard(1L, "Cultist of the Absolute", "Legendary Enchantment — Background", "B",
+            null, "Commander creatures you own get +3/+3.", "legal");
+        Card swamp = cmdCard(2L, "Swamp", "Basic Land — Swamp", "B", null, null, "legal");
+
+        deck.getDeckCards().add(new DeckCard(deck, cultist, 1, DeckZone.COMMANDER));
+        deck.getDeckCards().add(new DeckCard(deck, swamp, 99, DeckZone.MAINBOARD));
+
+        List<ViolationCode> codes = commanderRuleSet.validate(deck).stream()
+            .map(DeckViolationResponse::code)
+            .toList();
+
+        assertTrue(codes.contains(ViolationCode.INVALID_COMMANDER_TYPE));
+    }
+
+    @Test
+    void partnerWithPlaneswalkersAndDoctorsCompanion_ShouldValidateFull100CardDecks() {
+        // 1. Will & Rowan Kenrith (Partner with + can be your commander)
+        Deck planeswalkerDeck = buildDeck();
+        Card will = cmdCard(1L, "Will Kenrith", "Legendary Planeswalker — Will", "U",
+            "Partner", "Partner with Rowan Kenrith\nWill Kenrith can be your commander.", "legal");
+        Card rowan = cmdCard(2L, "Rowan Kenrith", "Legendary Planeswalker — Rowan", "R",
+            "Partner", "Partner with Will Kenrith\nRowan Kenrith can be your commander.", "legal");
+        Card island = cmdCard(3L, "Island", "Basic Land — Island", "U", null, null, "legal");
+        Card mountain = cmdCard(4L, "Mountain", "Basic Land — Mountain", "R", null, null, "legal");
+
+        planeswalkerDeck.getDeckCards().add(new DeckCard(planeswalkerDeck, will, 1, DeckZone.COMMANDER));
+        planeswalkerDeck.getDeckCards().add(new DeckCard(planeswalkerDeck, rowan, 1, DeckZone.COMMANDER));
+        planeswalkerDeck.getDeckCards().add(new DeckCard(planeswalkerDeck, island, 49, DeckZone.MAINBOARD));
+        planeswalkerDeck.getDeckCards().add(new DeckCard(planeswalkerDeck, mountain, 49, DeckZone.MAINBOARD));
+
+        assertTrue(commanderRuleSet.validate(planeswalkerDeck).isEmpty());
+
+        // 2. The Tenth Doctor + Rose Tyler (Doctor's companion + combined U,R,W color identity)
+        Deck doctorDeck = buildDeck();
+        Card doctor = cmdCard(10L, "The Tenth Doctor", "Legendary Creature — Time Lord Doctor", "U,R", null, null, "legal");
+        Card rose = cmdCard(11L, "Rose Tyler", "Legendary Creature — Human", "W", "Doctor's companion", "Doctor's companion", "legal");
+        Card plains = cmdCard(12L, "Plains", "Basic Land — Plains", "W", null, null, "legal");
+
+        doctorDeck.getDeckCards().add(new DeckCard(doctorDeck, doctor, 1, DeckZone.COMMANDER));
+        doctorDeck.getDeckCards().add(new DeckCard(doctorDeck, rose, 1, DeckZone.COMMANDER));
+        doctorDeck.getDeckCards().add(new DeckCard(doctorDeck, island, 33, DeckZone.MAINBOARD));
+        doctorDeck.getDeckCards().add(new DeckCard(doctorDeck, mountain, 33, DeckZone.MAINBOARD));
+        doctorDeck.getDeckCards().add(new DeckCard(doctorDeck, plains, 32, DeckZone.MAINBOARD));
+
+        assertTrue(commanderRuleSet.validate(doctorDeck).isEmpty());
+    }
+
     private Deck buildDeck() {
         Deck deck = new Deck();
         deck.setDeckId(1L);
