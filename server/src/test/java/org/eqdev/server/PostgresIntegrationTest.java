@@ -534,6 +534,115 @@ class PostgresIntegrationTest {
         assertEquals(5, curve.get(0).get("count")); // 4 Bolts + 1 Sol Ring (2 Mountains excluded)
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void exportAndImportDeckList_RoundTripAndReplaceOverlap_ShouldPreserveZonesAndPrintingsInPostgres() {
+        Card commander = cardRepository.save(buildCard(
+            "Giada, Font of Hope", "rare", "Legendary Creature — Angel", 2.0, "W", "W", "fdn", "Foundations",
+            Map.of("commander", "legal")
+        ));
+        Card solRingCmd = cardRepository.save(buildCard(
+            "Sol Ring", "uncommon", "Artifact", 1.0, null, null, "cmd", "Commander",
+            Map.of("commander", "legal")
+        ));
+        Card solRingLea = cardRepository.save(buildCard(
+            "Sol Ring", "uncommon", "Artifact", 1.0, null, null, "lea", "Alpha",
+            Map.of("commander", "legal")
+        ));
+        Card plains = cardRepository.save(buildCard(
+            "Plains", "common", "Basic Land — Plains", 0.0, null, "W", "fdn", "Foundations",
+            Map.of("commander", "legal")
+        ));
+
+        Map<String, Object> registerResp = executeGraphQl("""
+            mutation {
+                registerUser(input: { username: "io_mage", email: "io_mage@example.com", password: "password123" }) {
+                    token
+                }
+            }
+            """, null);
+        String token = (String) ((Map<String, Object>) ((Map<String, Object>) registerResp.get("data")).get("registerUser")).get("token");
+
+        Map<String, Object> srcCreate = executeGraphQl("""
+            mutation { createDeck(deckName: "Source EDH", format: COMMANDER) { deckId } }
+            """, token);
+        String sourceDeckId = (String) ((Map<String, Object>) ((Map<String, Object>) srcCreate.get("data")).get("createDeck")).get("deckId");
+
+        // Save preferred LEA printing of Sol Ring explicitly (not lowest cardId CMD!)
+        executeGraphQl("""
+            mutation {
+                c: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: COMMANDER) { deckId }
+                r: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: MAINBOARD) { deckId }
+                p: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 35, zone: MAINBOARD) { deckId }
+            }
+            """.formatted(sourceDeckId, commander.getCardId(), sourceDeckId, solRingLea.getCardId(), sourceDeckId, plains.getCardId()), token);
+
+        // 1. Export public decklist
+        Map<String, Object> exportResp = executeGraphQl("""
+            query { exportDeckList(deckId: "%s") }
+            """.formatted(sourceDeckId), null);
+        String exportedText = (String) ((Map<String, Object>) exportResp.get("data")).get("exportDeckList");
+        assertTrue(exportedText.contains("Commander\n1 Giada, Font of Hope (FDN)"));
+        assertTrue(exportedText.contains("1 Sol Ring (LEA)"));
+        assertTrue(exportedText.contains("35 Plains (FDN)"));
+
+        // 2. Round-trip import into a second deck
+        Map<String, Object> dstCreate = executeGraphQl("""
+            mutation { createDeck(deckName: "Imported EDH", format: COMMANDER) { deckId } }
+            """, token);
+        String targetDeckId = (String) ((Map<String, Object>) ((Map<String, Object>) dstCreate.get("data")).get("createDeck")).get("deckId");
+
+        Map<String, Object> importResp = executeGraphQlWithVariables("""
+            mutation($deckId: ID!, $text: String!, $replace: Boolean!) {
+                importDeckList(deckId: $deckId, text: $text, replaceExisting: $replace) {
+                    importedCount
+                    unmatchedLines
+                    deck {
+                        cards { cardId quantity zone card { cardName cardSet } }
+                    }
+                }
+            }
+            """, Map.of("deckId", targetDeckId, "text", exportedText + "\n1 Made Up Card", "replace", false), token);
+        Map<String, Object> importData = (Map<String, Object>) ((Map<String, Object>) importResp.get("data")).get("importDeckList");
+        assertEquals(37, importData.get("importedCount"));
+        assertEquals(List.of("1 Made Up Card"), importData.get("unmatchedLines"));
+        List<Map<String, Object>> importedCards = (List<Map<String, Object>>) ((Map<String, Object>) importData.get("deck")).get("cards");
+        Map<String, Object> importedRing = importedCards.stream()
+            .filter(c -> "Sol Ring".equals(((Map<String, Object>) c.get("card")).get("cardName")))
+            .findFirst()
+            .orElseThrow();
+        assertEquals(String.valueOf(solRingLea.getCardId()), importedRing.get("cardId"));
+        assertEquals("lea", ((Map<String, Object>) importedRing.get("card")).get("cardSet"));
+
+        // 3. Re-import with replaceExisting = true overwriting overlapping composite PKs (verifies flush order in Postgres)
+        Map<String, Object> replaceResp = executeGraphQlWithVariables("""
+            mutation($deckId: ID!, $text: String!, $replace: Boolean!) {
+                importDeckList(deckId: $deckId, text: $text, replaceExisting: $replace) {
+                    importedCount
+                    deck {
+                        cards { cardId quantity zone }
+                    }
+                }
+            }
+            """, Map.of("deckId", targetDeckId, "text", exportedText, "replace", true), token);
+        Map<String, Object> replaceData = (Map<String, Object>) ((Map<String, Object>) replaceResp.get("data")).get("importDeckList");
+        assertEquals(37, replaceData.get("importedCount"));
+        List<Map<String, Object>> replacedCards = (List<Map<String, Object>>) ((Map<String, Object>) replaceData.get("deck")).get("cards");
+        assertEquals(3, replacedCards.size());
+    }
+
+    private Map<String, Object> executeGraphQlWithVariables(String query, Map<String, Object> variables, String bearerToken) {
+        RestClient.RequestBodySpec req = restClient.post()
+            .uri("/graphql")
+            .contentType(MediaType.APPLICATION_JSON);
+        if (bearerToken != null) {
+            req = req.header("Authorization", "Bearer " + bearerToken);
+        }
+        return req.body(Map.of("query", query, "variables", variables))
+            .retrieve()
+            .body(new ParameterizedTypeReference<>() {});
+    }
+
     private Map<String, Object> executeGraphQl(String query, String bearerToken) {
         RestClient.RequestBodySpec req = restClient.post()
             .uri("/graphql")

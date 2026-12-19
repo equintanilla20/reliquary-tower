@@ -14,6 +14,7 @@ import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.AppUserService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckAnalyticsService;
+import org.eqdev.server.service.DeckImportExportService;
 import org.eqdev.server.service.DeckService;
 import org.eqdev.server.service.DeckValidationService;
 import org.eqdev.server.service.UserInventoryService;
@@ -49,6 +50,9 @@ class GlobalGraphQlExceptionHandlerTest {
 
     @MockitoBean
     private DeckAnalyticsService deckAnalyticsService;
+
+    @MockitoBean
+    private DeckImportExportService deckImportExportService;
 
     @MockitoBean
     private UserInventoryService userInventoryService;
