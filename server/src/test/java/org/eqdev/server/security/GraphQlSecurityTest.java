@@ -15,6 +15,7 @@ import org.eqdev.server.dto.response.DeckResponse;
 import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.exception.GlobalGraphQlExceptionHandler;
 import org.eqdev.server.model.DeckFormat;
+import org.eqdev.server.model.DeckVisibility;
 import org.eqdev.server.service.AppUserService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.DeckAnalyticsService;
@@ -88,8 +89,8 @@ class GraphQlSecurityTest {
 
     @Test
     void publicDeckRead_WithoutAuth_ShouldSucceed() {
-        DeckResponse deck = new DeckResponse(1L, "Public Commander", DeckFormat.COMMANDER, "jace", null, null, null, List.of());
-        when(deckService.getDeckById(1L)).thenReturn(deck);
+        DeckResponse deck = new DeckResponse(1L, "Public Commander", DeckFormat.COMMANDER, DeckVisibility.PUBLIC, "jace", null, null, null, List.of());
+        when(deckService.getDeckById(1L, null, false)).thenReturn(deck);
 
         graphQlTester.document("""
                 query {
@@ -214,7 +215,7 @@ class GraphQlSecurityTest {
     @Test
     @WithMockJwt(userId = 99L, username = "admin_user", roles = {"ROLE_ADMIN"})
     void allDecks_AsAdmin_ShouldSucceed() {
-        DeckResponse deck = new DeckResponse(1L, "Any Deck", DeckFormat.CASUAL, "regular_user", null, null, null, List.of());
+        DeckResponse deck = new DeckResponse(1L, "Any Deck", DeckFormat.CASUAL, DeckVisibility.PUBLIC, "regular_user", null, null, null, List.of());
         when(deckService.allDecks()).thenReturn(List.of(deck));
 
         graphQlTester.document("""

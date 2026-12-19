@@ -158,6 +158,16 @@ class DeckImportExportServiceTest {
         assertThrows(DeckNotFoundException.class, () -> service.exportDeckList(999L));
     }
 
+    @Test
+    void exportDeckList_PrivateDeck_ShouldRejectNonOwnerAndAllowOwner() {
+        deck.setVisibility(org.eqdev.server.model.DeckVisibility.PRIVATE);
+        when(deckRepository.findWithCardsByDeckId(10L)).thenReturn(Optional.of(deck));
+
+        assertThrows(DeckNotFoundException.class, () -> service.exportDeckList(10L, null, false));
+        assertThrows(DeckNotFoundException.class, () -> service.exportDeckList(10L, 2L, false));
+        assertEquals("", service.exportDeckList(10L, 1L, false));
+    }
+
     private Card buildCard(Long id, String name, String set) {
         Card card = new Card();
         card.setCardId(id);

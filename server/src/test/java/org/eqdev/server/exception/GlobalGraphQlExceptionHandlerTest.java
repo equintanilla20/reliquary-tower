@@ -62,7 +62,7 @@ class GlobalGraphQlExceptionHandlerTest {
 
     @Test
     void deckNotFoundException_ShouldMapToNotFound() {
-        when(deckService.getDeckById(999L)).thenThrow(new DeckNotFoundException("Deck with ID 999 not found"));
+        when(deckService.getDeckById(999L, null, false)).thenThrow(new DeckNotFoundException("Deck with ID 999 not found"));
 
         graphQlTester.document("""
                 query {

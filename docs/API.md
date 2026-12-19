@@ -128,8 +128,11 @@ GraphQL application errors are returned with **HTTP `200`** and a standard Graph
 - **`legalities`:** Always a non-null list (`[LegalityEntry!]!`) of `{ format, status }` pairs (e.g. `{ format: "standard", status: "legal" }`, `{ format: "commander", status: "banned" }`).
 - **Images:** Six optional Scryfall image URI fields: `imageUriSmall`, `imageUriNormal`, `imageUriLarge`, `imageUriPng`, `artCropUri`, `borderCropUri`.
 
-### `Deck`, `DeckCard`, `DeckFormat` & `DeckZone`
+### `Deck`, `DeckCard`, `DeckFormat`, `DeckVisibility` & `DeckZone`
 - **`DeckFormat` enum:** `CASUAL` (default), `STANDARD`, `COMMANDER`.
+- **`DeckVisibility` enum:** `PUBLIC` (default), `PRIVATE`.
+  - `PUBLIC` decks are readable by anyone and listed in `allDecksForUser`.
+  - `PRIVATE` decks are visible **only to their owner and `ROLE_ADMIN`**. They are omitted from `allDecksForUser` for other viewers (returning an empty list if a user only has private decks), and single-deck read queries (`deckById`, `validateDeck`, `deckStats`, `exportDeckList`, `deckOwnership`) return `NOT_FOUND` to unauthorized viewers so private deck IDs are not leaked.
 - **`DeckZone` enum:** `MAINBOARD` (default), `SIDEBOARD`, `COMMANDER`, `MAYBEBOARD`.
 - `createdAt` and `updatedAt` are ISO-8601 local timestamps (`LocalDateTime.toString()`, e.g. `"2026-12-17T01:15:00.123456"`), populated automatically by JPA auditing.
 - `Deck.cards` is always non-null (`[DeckCard!]!`) and holds entries uniquely keyed by **`(deckId, cardId, zone)`**, allowing the same printing to be split across multiple zones (e.g. `MAINBOARD` and `SIDEBOARD`).
@@ -224,12 +227,12 @@ All card queries are **public** and sorted by `cardName` ascending.
 | Query | Auth | Arguments & Validation | Returns & Behavior |
 | :--- | :--- | :--- | :--- |
 | `myDecks` | Authenticated | None | `[Deck!]!`. Returns all decks owned by the authenticated user. |
-| `deckById(deckId: ID!)` | Public | `deckId`: numeric ID | `Deck`. Returns the deck with its `cards`. Throws `NOT_FOUND` if the deck does not exist. |
-| `validateDeck(deckId: ID!)` | Public | `deckId`: numeric ID | `DeckValidationResult!`. Evaluates the deck against its `DeckFormat` rules (`CASUAL`: always valid; `STANDARD`: `>= 60` mainboard, `<= 15` sideboard, no commander zone, 4-copy limit, `"standard"` legality; `COMMANDER`: 1 commander or 2 legally paired commanders via `Partner`, `Partner with`, `Friends forever`, `Choose a Background` + `Background`, or `Doctor's companion` + `Time Lord Doctor`, exact 100 across `COMMANDER + MAINBOARD`, no sideboard, singleton, combined color identity subset, `"commander"` legality). Throws `NOT_FOUND` if the deck does not exist. |
-| `deckOwnership(deckId: ID!)` | Authenticated | `deckId`: numeric ID | `DeckOwnershipSummary!`. Compares any deck (own or public) against the authenticated user's inventory. Excludes `MAYBEBOARD`; counts any printing/finish in summary totals while returning `ownedExactPrinting` per row. Throws `NOT_FOUND` if the deck does not exist. |
-| `deckStats(deckId: ID!)` | Public | `deckId`: numeric ID | `DeckStats!`. Returns zone counts, non-land mana curve, average non-land CMC, WUBRG+C non-land color distribution, and front-face card type breakdown across `COMMANDER + MAINBOARD`. Throws `NOT_FOUND` if the deck does not exist. |
-| `exportDeckList(deckId: ID!)` | Public | `deckId`: numeric ID | `String!`. Exports the deck in clean Arena / Moxfield text grouped by non-empty zone (`Commander`, `Deck`, `Sideboard`, `Maybeboard`) with `(SET)` codes preserving saved preferred printings (empty string for an empty deck). Throws `NOT_FOUND` if the deck does not exist. |
-| `allDecksForUser(username: String!)` | Public | `username`: non-blank | `[Deck!]!`. Returns all decks belonging to `username` (empty list if none). |
+| `deckById(deckId: ID!)` | Public / Owner | `deckId`: numeric ID | `Deck`. Returns the deck with its `cards`. Throws `NOT_FOUND` if missing or `PRIVATE` to the caller. |
+| `validateDeck(deckId: ID!)` | Public / Owner | `deckId`: numeric ID | `DeckValidationResult!`. Evaluates the deck against its `DeckFormat` rules (`CASUAL`: always valid; `STANDARD`: `>= 60` mainboard, `<= 15` sideboard, no commander zone, 4-copy limit, `"standard"` legality; `COMMANDER`: 1 commander or 2 legally paired commanders via `Partner`, `Partner with`, `Friends forever`, `Choose a Background` + `Background`, or `Doctor's companion` + `Time Lord Doctor`, exact 100 across `COMMANDER + MAINBOARD`, no sideboard, singleton, combined color identity subset, `"commander"` legality). Throws `NOT_FOUND` if missing or `PRIVATE` to the caller. |
+| `deckOwnership(deckId: ID!)` | Authenticated | `deckId`: numeric ID | `DeckOwnershipSummary!`. Compares any readable deck (own or public) against the authenticated user's inventory. Excludes `MAYBEBOARD`; counts any printing/finish in summary totals while returning `ownedExactPrinting` per row. Throws `NOT_FOUND` if missing or `PRIVATE` to another user. |
+| `deckStats(deckId: ID!)` | Public / Owner | `deckId`: numeric ID | `DeckStats!`. Returns zone counts, non-land mana curve, average non-land CMC, WUBRG+C non-land color distribution, and front-face card type breakdown across `COMMANDER + MAINBOARD`. Throws `NOT_FOUND` if missing or `PRIVATE` to the caller. |
+| `exportDeckList(deckId: ID!)` | Public / Owner | `deckId`: numeric ID | `String!`. Exports the deck in clean Arena / Moxfield text grouped by non-empty zone (`Commander`, `Deck`, `Sideboard`, `Maybeboard`) with `(SET)` codes preserving saved preferred printings (empty string for an empty deck). Throws `NOT_FOUND` if missing or `PRIVATE` to the caller. |
+| `allDecksForUser(username: String!)` | Public / Owner | `username`: non-blank | `[Deck!]!`. Returns all decks for `username` when viewed by the owner or `ROLE_ADMIN`; otherwise returns only `PUBLIC` decks (empty list if none are public). |
 | `allDecks` | Admin | None | `[Deck!]!`. Returns every deck across all users. |
 
 #### Mutations
@@ -238,8 +241,8 @@ All deck mutations derive the acting user from the JWT and enforce ownership —
 
 | Mutation | Auth | Arguments & Validation | Returns & Behavior |
 | :--- | :--- | :--- | :--- |
-| `createDeck(deckName: String!, format: DeckFormat = CASUAL)` | Authenticated | `deckName`: non-blank, max 100 chars<br>`format`: optional `DeckFormat` (default `CASUAL`) | `Deck!`. Creates a new empty deck owned by the authenticated user. |
-| `updateDeck(deckId: ID!, deckName: String!, format: DeckFormat, notes: String)` | Owner | `deckId`: numeric ID<br>`deckName`: non-blank, max 100 chars<br>`format`: optional `DeckFormat`<br>`notes`: optional, max 2000 chars | `Deck!`. Updates `deckName`. Omitted/null `format` or `notes` preserve their existing values (passing `notes: ""` clears notes). Fails with `NOT_FOUND` or `FORBIDDEN`. |
+| `createDeck(deckName: String!, format: DeckFormat = CASUAL, visibility: DeckVisibility = PUBLIC)` | Authenticated | `deckName`: non-blank, max 100 chars<br>`format`: optional `DeckFormat` (default `CASUAL`)<br>`visibility`: optional `DeckVisibility` (default `PUBLIC`) | `Deck!`. Creates a new empty deck owned by the authenticated user. |
+| `updateDeck(deckId: ID!, deckName: String!, format: DeckFormat, notes: String, visibility: DeckVisibility)` | Owner | `deckId`: numeric ID<br>`deckName`: non-blank, max 100 chars<br>`format`: optional `DeckFormat`<br>`notes`: optional, max 2000 chars<br>`visibility`: optional `DeckVisibility` | `Deck!`. Updates `deckName`. Omitted/null `format`, `notes`, or `visibility` preserve their existing values (passing `notes: ""` clears notes). Fails with `NOT_FOUND` or `FORBIDDEN`. |
 | `deleteDeck(deckId: ID!)` | Owner | `deckId`: numeric ID | `Boolean!`. Permanently deletes the deck and returns `true`. Fails with `NOT_FOUND` or `FORBIDDEN`. |
 | `addCardToDeck(deckId: ID!, cardId: ID!, quantity: Int!, zone: DeckZone = MAINBOARD)` | Owner | `quantity`: `1..999`<br>`zone`: optional `DeckZone` (default `MAINBOARD`) | `Deck!`. Increments quantity if `(cardId, zone)` is already in the deck, otherwise adds a new `DeckCard` entry. Fails with `NOT_FOUND` (deck or card) or `FORBIDDEN`. |
 | `removeCardFromDeck(deckId: ID!, cardId: ID!, quantity: Int!, zone: DeckZone = MAINBOARD)` | Owner | `quantity`: `1..999`<br>`zone`: optional `DeckZone` (default `MAINBOARD`) | `Deck!`. Subtracts `quantity` from `(cardId, zone)`; removes the entry completely if the resulting quantity is `<= 0`. Fails with `NOT_FOUND` if the deck does not exist or the card is not in that zone, or `FORBIDDEN` if not the owner. |
@@ -382,11 +385,12 @@ query SearchCards($filter: CardFilter!, $page: Int!, $size: Int!) {
 
 #### 4. Create a Deck, Add Cards to Zones & Choose Preferred Printing
 ```graphql
-mutation CreateDeck($deckName: String!, $format: DeckFormat) {
-  createDeck(deckName: $deckName, format: $format) {
+mutation CreateDeck($deckName: String!, $format: DeckFormat, $visibility: DeckVisibility) {
+  createDeck(deckName: $deckName, format: $format, visibility: $visibility) {
     deckId
     deckName
     format
+    visibility
     username
     createdAt
     cards {

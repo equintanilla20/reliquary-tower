@@ -13,6 +13,16 @@ enum DeckFormat {
 }
 
 """
+Controls who can view a deck list. Defaults to `PUBLIC`.
+"""
+enum DeckVisibility {
+    """Visible to everyone and listed in public user deck profiles."""
+    PUBLIC
+    """Visible only to the deck's owner (and admins); returns NOT_FOUND to other viewers."""
+    PRIVATE
+}
+
+"""
 Logical zones within a deck list.
 """
 enum DeckZone {
@@ -152,6 +162,8 @@ type Deck {
     deckName: String!
     """Format ruleset for this deck (defaults to `CASUAL`)."""
     format: DeckFormat!
+    """Visibility setting for this deck (`PUBLIC` or `PRIVATE`; defaults to `PUBLIC`)."""
+    visibility: DeckVisibility!
     """Username of the deck's owner."""
     username: String!
     """ISO-8601 local timestamp when the deck was created."""
@@ -406,30 +418,37 @@ type Query {
     allDecks: [Deck!]!
     """[Authenticated] Returns all decks owned by the currently authenticated user."""
     myDecks: [Deck!]!
-    """[Public] Returns all decks owned by the specified username."""
+    """
+    [Public / Owner-aware] Returns decks owned by `username`. Returns all decks when viewed by
+    the owner or an admin; otherwise returns only `PUBLIC` decks (empty list if all are `PRIVATE`).
+    """
     allDecksForUser(username: String!): [Deck!]!
-    """[Public] Returns a single deck by ID. Throws NOT_FOUND if the deck does not exist."""
+    """
+    [Public / Owner-aware] Returns a single deck by ID. `PRIVATE` decks are visible only to the owner
+    or an admin; returns NOT_FOUND if missing or private to the caller.
+    """
     deckById(deckId: ID!): Deck
     """
-    [Public] Evaluates a deck against its configured `DeckFormat` ruleset (CASUAL, STANDARD, or COMMANDER)
-    and returns zone counts plus any violations. Non-blocking; throws NOT_FOUND if the deck does not exist.
+    [Public / Owner-aware] Evaluates a deck against its configured `DeckFormat` ruleset (CASUAL, STANDARD, or COMMANDER)
+    and returns zone counts plus any violations. Non-blocking; throws NOT_FOUND if the deck does not exist
+    or is PRIVATE and the caller is not the owner/admin.
     """
     validateDeck(deckId: ID!): DeckValidationResult!
     """
-    [Authenticated] Compares any deck against the authenticated user's inventory (counting any printing
+    [Authenticated] Compares a readable deck against the authenticated user's inventory (counting any printing
     and finish in summary totals while exposing exact-printing counts per row). Excludes MAYBEBOARD.
-    Throws NOT_FOUND if the deck does not exist.
+    Throws NOT_FOUND if the deck does not exist or is PRIVATE to the caller.
     """
     deckOwnership(deckId: ID!): DeckOwnershipSummary!
     """
-    [Public] Computes deck analytics (zone counts, non-land mana curve, average CMC, WUBRG+C color
-    distribution, and card type breakdown). Throws NOT_FOUND if the deck does not exist.
+    [Public / Owner-aware] Computes deck analytics (zone counts, non-land mana curve, average CMC, WUBRG+C color
+    distribution, and card type breakdown). Throws NOT_FOUND if the deck does not exist or is PRIVATE to the caller.
     """
     deckStats(deckId: ID!): DeckStats!
     """
-    [Public] Exports a deck into clean MTG Arena / Moxfield text format grouped by non-empty zone
+    [Public / Owner-aware] Exports a deck into clean MTG Arena / Moxfield text format grouped by non-empty zone
     (`Commander`, `Deck`, `Sideboard`, `Maybeboard`) including set codes for saved preferred printings.
-    Throws NOT_FOUND if the deck does not exist.
+    Throws NOT_FOUND if the deck does not exist or is PRIVATE to the caller.
     """
     exportDeckList(deckId: ID!): String!
 
@@ -481,15 +500,18 @@ type Mutation {
     """[Authenticated] Permanently deletes the authenticated user's account and associated data."""
     deleteAccount: Boolean!
 
-    """[Authenticated] Creates a new deck owned by the authenticated user. deckName: 1-100 non-blank chars; format defaults to CASUAL."""
-    createDeck(deckName: String!, format: DeckFormat = CASUAL): Deck!
+    """
+    [Authenticated] Creates a new deck owned by the authenticated user.
+    deckName: 1-100 non-blank chars; format defaults to CASUAL; visibility defaults to PUBLIC.
+    """
+    createDeck(deckName: String!, format: DeckFormat = CASUAL, visibility: DeckVisibility = PUBLIC): Deck!
     """[Authenticated, Owner] Permanently deletes a deck owned by the authenticated user."""
     deleteDeck(deckId: ID!): Boolean!
     """
-    [Authenticated, Owner] Updates a deck's name (1-100 non-blank chars) and optionally its format and notes (max 2000 chars).
-    Omitted/null `format` or `notes` preserve their existing values.
+    [Authenticated, Owner] Updates a deck's name (1-100 non-blank chars) and optionally its format, notes (max 2000 chars),
+    and visibility. Omitted/null `format`, `notes`, or `visibility` preserve their existing values.
     """
-    updateDeck(deckId: ID!, deckName: String!, format: DeckFormat, notes: String): Deck!
+    updateDeck(deckId: ID!, deckName: String!, format: DeckFormat, notes: String, visibility: DeckVisibility): Deck!
     """
     [Authenticated, Owner] Adds copies (1-999) of a card printing to a deck zone (default MAINBOARD),
     incrementing quantity if that (cardId, zone) entry already exists.

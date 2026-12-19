@@ -695,6 +695,95 @@ class PostgresIntegrationTest {
         assertTrue(((List<?>) result.get("violations")).isEmpty());
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void deckVisibility_PrivateDecks_ShouldHideFromOthersReturnNotFoundAndRevealWhenPublishedInPostgres() {
+        // Register owner (alice) and another viewer (bob)
+        Map<String, Object> aliceReg = executeGraphQl("""
+            mutation {
+                registerUser(input: { username: "alice_vis", email: "alice_vis@example.com", password: "password123" }) {
+                    token
+                }
+            }
+            """, null);
+        String aliceToken = (String) ((Map<String, Object>) ((Map<String, Object>) aliceReg.get("data")).get("registerUser")).get("token");
+
+        Map<String, Object> bobReg = executeGraphQl("""
+            mutation {
+                registerUser(input: { username: "bob_vis", email: "bob_vis@example.com", password: "password123" }) {
+                    token
+                }
+            }
+            """, null);
+        String bobToken = (String) ((Map<String, Object>) ((Map<String, Object>) bobReg.get("data")).get("registerUser")).get("token");
+
+        // 1. Alice creates a PRIVATE deck
+        Map<String, Object> createPriv = executeGraphQl("""
+            mutation {
+                createDeck(deckName: "Secret Brew", format: STANDARD, visibility: PRIVATE) {
+                    deckId
+                    visibility
+                }
+            }
+            """, aliceToken);
+        Map<String, Object> privDeck = (Map<String, Object>) ((Map<String, Object>) createPriv.get("data")).get("createDeck");
+        String privateDeckId = (String) privDeck.get("deckId");
+        assertEquals("PRIVATE", privDeck.get("visibility"));
+
+        // 2. Anonymous and Bob see an EMPTY deck list for Alice
+        Map<String, Object> anonList = executeGraphQl("""
+            query { allDecksForUser(username: "alice_vis") { deckId } }
+            """, null);
+        assertTrue(((List<?>) ((Map<String, Object>) anonList.get("data")).get("allDecksForUser")).isEmpty());
+
+        Map<String, Object> bobList = executeGraphQl("""
+            query { allDecksForUser(username: "alice_vis") { deckId } }
+            """, bobToken);
+        assertTrue(((List<?>) ((Map<String, Object>) bobList.get("data")).get("allDecksForUser")).isEmpty());
+
+        // 3. Bob gets NOT_FOUND across every single-deck read query on Alice's private deck
+        for (String query : List.of(
+            "query { deckById(deckId: \"%s\") { deckId } }".formatted(privateDeckId),
+            "query { validateDeck(deckId: \"%s\") { valid } }".formatted(privateDeckId),
+            "query { deckStats(deckId: \"%s\") { mainboardCount } }".formatted(privateDeckId),
+            "query { exportDeckList(deckId: \"%s\") }".formatted(privateDeckId),
+            "query { deckOwnership(deckId: \"%s\") { totalNeeded } }".formatted(privateDeckId)
+        )) {
+            Map<String, Object> resp = executeGraphQl(query, bobToken);
+            List<Map<String, Object>> errors = (List<Map<String, Object>>) resp.get("errors");
+            assertNotNull(errors, "Expected NOT_FOUND for query: " + query);
+            assertEquals("NOT_FOUND", ((Map<String, Object>) errors.get(0).get("extensions")).get("classification"));
+        }
+
+        // 4. Alice (the owner) can read her own private deck in both deckById and allDecksForUser
+        Map<String, Object> aliceOwnList = executeGraphQl("""
+            query { allDecksForUser(username: "alice_vis") { deckId visibility } }
+            """, aliceToken);
+        assertEquals(1, ((List<?>) ((Map<String, Object>) aliceOwnList.get("data")).get("allDecksForUser")).size());
+
+        Map<String, Object> aliceRead = executeGraphQl("""
+            query { deckById(deckId: "%s") { deckName visibility } }
+            """.formatted(privateDeckId), aliceToken);
+        assertEquals("Secret Brew", ((Map<String, Object>) ((Map<String, Object>) aliceRead.get("data")).get("deckById")).get("deckName"));
+
+        // 5. Alice toggles visibility to PUBLIC -> Bob can now view it
+        executeGraphQl("""
+            mutation {
+                updateDeck(deckId: "%s", deckName: "Secret Brew", visibility: PUBLIC) {
+                    deckId
+                    visibility
+                }
+            }
+            """.formatted(privateDeckId), aliceToken);
+
+        Map<String, Object> bobAfterPublish = executeGraphQl("""
+            query { allDecksForUser(username: "alice_vis") { deckId visibility } }
+            """, bobToken);
+        List<Map<String, Object>> bobDecks = (List<Map<String, Object>>) ((Map<String, Object>) bobAfterPublish.get("data")).get("allDecksForUser");
+        assertEquals(1, bobDecks.size());
+        assertEquals("PUBLIC", bobDecks.get(0).get("visibility"));
+    }
+
     private Map<String, Object> executeGraphQlWithVariables(String query, Map<String, Object> variables, String bearerToken) {
         RestClient.RequestBodySpec req = restClient.post()
             .uri("/graphql")

@@ -39,6 +39,10 @@ public class Deck {
     @Column(name = "format", nullable = false, length = 32)
     private DeckFormat format = DeckFormat.CASUAL;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "visibility", nullable = false, length = 20)
+    private DeckVisibility visibility = DeckVisibility.PUBLIC;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private AppUser user;
@@ -62,6 +66,7 @@ public class Deck {
     public Long getDeckId() { return deckId; }
     public String getDeckName() { return deckName; }
     public DeckFormat getFormat() { return format; }
+    public DeckVisibility getVisibility() { return visibility; }
     public AppUser getUser() { return user; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
@@ -72,6 +77,9 @@ public class Deck {
     public void setDeckId(Long deckId) { this.deckId = deckId; }
     public void setDeckName(String deckName) { this.deckName = deckName; }
     public void setFormat(DeckFormat format) { this.format = format != null ? format : DeckFormat.CASUAL; }
+    public void setVisibility(DeckVisibility visibility) {
+        this.visibility = visibility != null ? visibility : DeckVisibility.PUBLIC;
+    }
     public void setUser(AppUser user) { this.user = user; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }

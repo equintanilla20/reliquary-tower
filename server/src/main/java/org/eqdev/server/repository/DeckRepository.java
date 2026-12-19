@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.eqdev.server.model.Deck;
+import org.eqdev.server.model.DeckVisibility;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -23,6 +24,9 @@ public interface DeckRepository extends JpaRepository<Deck, Long>, JpaSpecificat
 
     @EntityGraph(attributePaths = {"user", "cards"})
     List<Deck> findByUserUsername(String username);
+
+    @EntityGraph(attributePaths = {"user", "cards"})
+    List<Deck> findByUserUsernameAndVisibility(String username, DeckVisibility visibility);
 
     @EntityGraph(attributePaths = {"user", "cards"})
     Optional<Deck> findByDeckIdAndUserUsername(Long deckId, String username);

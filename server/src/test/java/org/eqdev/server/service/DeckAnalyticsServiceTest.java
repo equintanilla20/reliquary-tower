@@ -146,6 +146,17 @@ class DeckAnalyticsServiceTest {
     }
 
     @Test
+    void privateDeck_ViewedByNonOwner_ShouldThrowNotFoundOnOwnershipAndStats() {
+        deck.setVisibility(org.eqdev.server.model.DeckVisibility.PRIVATE);
+        when(deckRepository.findWithCardsByDeckId(10L)).thenReturn(Optional.of(deck));
+
+        assertThrows(DeckNotFoundException.class, () -> deckAnalyticsService.getDeckOwnership(10L, 2L, false));
+        assertThrows(DeckNotFoundException.class, () -> deckAnalyticsService.getDeckStats(10L, 2L, false));
+        assertThrows(DeckNotFoundException.class, () -> deckAnalyticsService.getDeckStats(10L, null, false));
+        assertEquals(100.0, deckAnalyticsService.getDeckOwnership(10L, 1L, false).completionPercent());
+    }
+
+    @Test
     void getDeckStats_ShouldComputeZoneCountsNonLandCurveColorsAndDualTypes() {
         Card commander = buildCard(1L, "Niv-Mizzet, Parun", "Legendary Creature — Dragon Wizard", 6.0, "U,R");
         Card bolt = buildCard(2L, "Lightning Bolt", "Instant", 1.0, "R");

@@ -14,6 +14,7 @@ import org.eqdev.server.dto.response.DeckResponse;
 import org.eqdev.server.dto.response.DeckStatsResponse;
 import org.eqdev.server.dto.response.DeckValidationResponse;
 import org.eqdev.server.model.DeckFormat;
+import org.eqdev.server.model.DeckVisibility;
 import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.security.JwtService;
 import org.eqdev.server.service.CardService;
@@ -78,14 +79,16 @@ public class DeckGraphQLController {
 
     @QueryMapping
     public DeckResponse deckById(@Argument Long deckId) {
+        Jwt jwt = JwtService.currentJwtOrNull();
         log.info("GraphQL Query received: deckById for deck ID: {}", deckId);
-        return deckService.getDeckById(deckId);
+        return deckService.getDeckById(deckId, JwtService.extractUserIdOrNull(jwt), JwtService.isAdmin(jwt));
     }
 
     @QueryMapping
     public DeckValidationResponse validateDeck(@Argument Long deckId) {
+        Jwt jwt = JwtService.currentJwtOrNull();
         log.info("GraphQL Query received: validateDeck for deck ID: {}", deckId);
-        return deckValidationService.validateDeck(deckId);
+        return deckValidationService.validateDeck(deckId, JwtService.extractUserIdOrNull(jwt), JwtService.isAdmin(jwt));
     }
 
     @QueryMapping
@@ -96,25 +99,28 @@ public class DeckGraphQLController {
     ) {
         Long userId = JwtService.extractUserId(jwt);
         log.info("GraphQL Query received: deckOwnership for deck ID: {} by user ID: {}", deckId, userId);
-        return deckAnalyticsService.getDeckOwnership(deckId, userId);
+        return deckAnalyticsService.getDeckOwnership(deckId, userId, JwtService.isAdmin(jwt));
     }
 
     @QueryMapping
     public DeckStatsResponse deckStats(@Argument Long deckId) {
+        Jwt jwt = JwtService.currentJwtOrNull();
         log.info("GraphQL Query received: deckStats for deck ID: {}", deckId);
-        return deckAnalyticsService.getDeckStats(deckId);
+        return deckAnalyticsService.getDeckStats(deckId, JwtService.extractUserIdOrNull(jwt), JwtService.isAdmin(jwt));
     }
 
     @QueryMapping
     public String exportDeckList(@Argument Long deckId) {
+        Jwt jwt = JwtService.currentJwtOrNull();
         log.info("GraphQL Query received: exportDeckList for deck ID: {}", deckId);
-        return deckImportExportService.exportDeckList(deckId);
+        return deckImportExportService.exportDeckList(deckId, JwtService.extractUserIdOrNull(jwt), JwtService.isAdmin(jwt));
     }
 
     @QueryMapping
     public List<DeckResponse> allDecksForUser(@Argument @NotBlank String username) {
+        Jwt jwt = JwtService.currentJwtOrNull();
         log.info("GraphQL Query received: allDecksForUser for username: {}", username);
-        return deckService.allDecksForUser(username);
+        return deckService.allDecksForUser(username, JwtService.extractUserIdOrNull(jwt), JwtService.isAdmin(jwt));
     }
 
     @MutationMapping
@@ -122,13 +128,15 @@ public class DeckGraphQLController {
     public DeckResponse createDeck(
         @Argument @NotBlank @Size(max = 100) String deckName,
         @Argument DeckFormat format,
+        @Argument DeckVisibility visibility,
         @AuthenticationPrincipal Jwt jwt
     ) {
         Long userId = JwtService.extractUserId(jwt);
         DeckFormat effectiveFormat = format != null ? format : DeckFormat.CASUAL;
-        log.info("GraphQL Mutation received: createDeck for deck name: {}, format: {} by user ID: {}",
-            deckName, effectiveFormat, userId);
-        return deckService.createDeck(deckName, userId, effectiveFormat);
+        DeckVisibility effectiveVisibility = visibility != null ? visibility : DeckVisibility.PUBLIC;
+        log.info("GraphQL Mutation received: createDeck for deck name: {}, format: {}, visibility: {} by user ID: {}",
+            deckName, effectiveFormat, effectiveVisibility, userId);
+        return deckService.createDeck(deckName, userId, effectiveFormat, effectiveVisibility);
     }
 
     @MutationMapping
@@ -138,12 +146,13 @@ public class DeckGraphQLController {
         @Argument @NotBlank @Size(max = 100) String deckName,
         @Argument DeckFormat format,
         @Argument @Size(max = 2000) String notes,
+        @Argument DeckVisibility visibility,
         @AuthenticationPrincipal Jwt jwt
     ) {
         Long userId = JwtService.extractUserId(jwt);
-        log.info("GraphQL Mutation received: updateDeck for deck ID: {}, new name: {}, format: {}",
-            deckId, deckName, format);
-        return deckService.updateDeck(deckId, deckName, userId, format, notes);
+        log.info("GraphQL Mutation received: updateDeck for deck ID: {}, new name: {}, format: {}, visibility: {}",
+            deckId, deckName, format, visibility);
+        return deckService.updateDeck(deckId, deckName, userId, format, notes, visibility);
     }
 
     @MutationMapping

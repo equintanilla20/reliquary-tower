@@ -9,6 +9,7 @@ import org.eqdev.server.model.Deck;
 import org.eqdev.server.model.DeckFormat;
 import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.repository.DeckRepository;
+import org.eqdev.server.security.DeckAccessPolicy;
 import org.eqdev.server.validation.CommonDeckRules;
 import org.eqdev.server.validation.DeckFormatRuleRegistry;
 import org.eqdev.server.validation.DeckFormatRuleSet;
@@ -34,8 +35,13 @@ public class DeckValidationService {
     }
 
     public DeckValidationResponse validateDeck(Long deckId) {
+        return validateDeck(deckId, null, false);
+    }
+
+    public DeckValidationResponse validateDeck(Long deckId, Long viewerUserId, boolean isAdmin) {
         Deck deck = deckRepository.findWithCardsByDeckId(deckId)
             .orElseThrow(() -> new DeckNotFoundException("Deck with ID " + deckId + " not found"));
+        DeckAccessPolicy.requireReadable(deck, viewerUserId, isAdmin);
 
         DeckFormat format = deck.getFormat() != null ? deck.getFormat() : DeckFormat.CASUAL;
         DeckFormatRuleSet ruleSet = ruleRegistry.getRuleSet(format);

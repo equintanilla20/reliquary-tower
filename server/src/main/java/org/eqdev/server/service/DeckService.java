@@ -13,10 +13,12 @@ import org.eqdev.server.model.Card;
 import org.eqdev.server.model.Deck;
 import org.eqdev.server.model.DeckCard;
 import org.eqdev.server.model.DeckFormat;
+import org.eqdev.server.model.DeckVisibility;
 import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.repository.AppUserRepository;
 import org.eqdev.server.repository.CardRepository;
 import org.eqdev.server.repository.DeckRepository;
+import org.eqdev.server.security.DeckAccessPolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,21 +51,37 @@ public class DeckService {
 
     @Transactional(readOnly = true)
     public List<DeckResponse> allDecksForUser(String username) {
+        return allDecksForUser(username, null, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeckResponse> allDecksForUser(String username, Long viewerUserId, boolean isAdmin) {
+        if (viewerUserId == null && !isAdmin) {
+            return deckRepository.findByUserUsernameAndVisibility(username, DeckVisibility.PUBLIC).stream()
+                .map(DeckResponse::from)
+                .toList();
+        }
         return deckRepository.findByUserUsername(username).stream()
+            .filter(deck -> DeckAccessPolicy.canView(deck, viewerUserId, isAdmin))
             .map(DeckResponse::from)
             .toList();
     }
 
     public DeckResponse createDeck(String deckName, Long userId) {
-        return createDeck(deckName, userId, DeckFormat.CASUAL);
+        return createDeck(deckName, userId, DeckFormat.CASUAL, DeckVisibility.PUBLIC);
     }
 
     public DeckResponse createDeck(String deckName, Long userId, DeckFormat format) {
+        return createDeck(deckName, userId, format, DeckVisibility.PUBLIC);
+    }
+
+    public DeckResponse createDeck(String deckName, Long userId, DeckFormat format, DeckVisibility visibility) {
         Deck deck = new Deck();
         AppUser user = appUserRepository.findById(userId)
             .orElseThrow(() -> new UserNotFoundException("User with ID " + userId + " not found"));
         deck.setDeckName(deckName);
         deck.setFormat(format != null ? format : DeckFormat.CASUAL);
+        deck.setVisibility(visibility != null ? visibility : DeckVisibility.PUBLIC);
         deck.setUser(user);
         return DeckResponse.from(deckRepository.save(deck));
     }
@@ -76,14 +94,25 @@ public class DeckService {
     }
 
     public DeckResponse updateDeck(Long deckId, String deckName, Long userId) {
-        return updateDeck(deckId, deckName, userId, null, null);
+        return updateDeck(deckId, deckName, userId, null, null, null);
     }
 
     public DeckResponse updateDeck(Long deckId, String deckName, Long userId, String notes) {
-        return updateDeck(deckId, deckName, userId, null, notes);
+        return updateDeck(deckId, deckName, userId, null, notes, null);
     }
 
     public DeckResponse updateDeck(Long deckId, String deckName, Long userId, DeckFormat format, String notes) {
+        return updateDeck(deckId, deckName, userId, format, notes, null);
+    }
+
+    public DeckResponse updateDeck(
+        Long deckId,
+        String deckName,
+        Long userId,
+        DeckFormat format,
+        String notes,
+        DeckVisibility visibility
+    ) {
         Deck deck = findDeckEntityById(deckId);
         verifyDeckOwnership(deck, userId);
         deck.setDeckName(deckName);
@@ -92,6 +121,9 @@ public class DeckService {
         }
         if (notes != null) {
             deck.setNotes(notes);
+        }
+        if (visibility != null) {
+            deck.setVisibility(visibility);
         }
         return DeckResponse.from(deckRepository.save(deck));
     }
@@ -250,7 +282,14 @@ public class DeckService {
 
     @Transactional(readOnly = true)
     public DeckResponse getDeckById(Long deckId) {
-        return DeckResponse.from(findDeckEntityById(deckId));
+        return getDeckById(deckId, null, false);
+    }
+
+    @Transactional(readOnly = true)
+    public DeckResponse getDeckById(Long deckId, Long viewerUserId, boolean isAdmin) {
+        Deck deck = findDeckEntityById(deckId);
+        DeckAccessPolicy.requireReadable(deck, viewerUserId, isAdmin);
+        return DeckResponse.from(deck);
     }
 
     private Optional<DeckCard> findDeckCard(Deck deck, Long cardId, DeckZone zone) {
