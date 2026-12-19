@@ -22,6 +22,7 @@ import org.eqdev.server.model.DeckCard;
 import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.repository.CardRepository;
 import org.eqdev.server.repository.DeckRepository;
+import org.eqdev.server.security.DeckAccessPolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -144,8 +145,14 @@ public class DeckImportExportService {
 
     @Transactional(readOnly = true)
     public String exportDeckList(Long deckId) {
+        return exportDeckList(deckId, null, false);
+    }
+
+    @Transactional(readOnly = true)
+    public String exportDeckList(Long deckId, Long viewerUserId, boolean isAdmin) {
         Deck deck = deckRepository.findWithCardsByDeckId(deckId)
             .orElseThrow(() -> new DeckNotFoundException("Deck with ID " + deckId + " not found"));
+        DeckAccessPolicy.requireReadable(deck, viewerUserId, isAdmin);
 
         List<DeckCard> allEntries = deck.getDeckCards() == null ? List.of() : deck.getDeckCards();
         List<String> sections = new ArrayList<>();

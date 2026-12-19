@@ -5,11 +5,13 @@ import java.util.List;
 
 import org.eqdev.server.model.Deck;
 import org.eqdev.server.model.DeckFormat;
+import org.eqdev.server.model.DeckVisibility;
 
 public record DeckResponse(
     Long deckId,
     String deckName,
     DeckFormat format,
+    DeckVisibility visibility,
     String username,
     String createdAt,
     String updatedAt,
@@ -27,6 +29,7 @@ public record DeckResponse(
             deck.getDeckId(),
             deck.getDeckName(),
             deck.getFormat() != null ? deck.getFormat() : DeckFormat.CASUAL,
+            deck.getVisibility() != null ? deck.getVisibility() : DeckVisibility.PUBLIC,
             deck.getUser() != null ? deck.getUser().getUsername() : null,
             deck.getCreatedAt() != null ? deck.getCreatedAt().toString() : null,
             deck.getUpdatedAt() != null ? deck.getUpdatedAt().toString() : null,

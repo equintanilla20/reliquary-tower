@@ -30,6 +30,7 @@ import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.model.UserInventory;
 import org.eqdev.server.repository.DeckRepository;
 import org.eqdev.server.repository.UserInventoryRepository;
+import org.eqdev.server.security.DeckAccessPolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,7 +64,12 @@ public class DeckAnalyticsService {
     }
 
     public DeckOwnershipSummaryResponse getDeckOwnership(Long deckId, Long userId) {
+        return getDeckOwnership(deckId, userId, false);
+    }
+
+    public DeckOwnershipSummaryResponse getDeckOwnership(Long deckId, Long userId, boolean isAdmin) {
         Deck deck = findDeckWithCards(deckId);
+        DeckAccessPolicy.requireReadable(deck, userId, isAdmin);
 
         List<DeckCard> playableEntries = (deck.getDeckCards() == null ? List.<DeckCard>of() : deck.getDeckCards())
             .stream()
@@ -158,7 +164,12 @@ public class DeckAnalyticsService {
     }
 
     public DeckStatsResponse getDeckStats(Long deckId) {
+        return getDeckStats(deckId, null, false);
+    }
+
+    public DeckStatsResponse getDeckStats(Long deckId, Long viewerUserId, boolean isAdmin) {
         Deck deck = findDeckWithCards(deckId);
+        DeckAccessPolicy.requireReadable(deck, viewerUserId, isAdmin);
         List<DeckCard> allEntries = deck.getDeckCards() == null ? List.of() : deck.getDeckCards();
 
         int mainboardCount = 0;

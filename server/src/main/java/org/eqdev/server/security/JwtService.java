@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.List;
 
 import org.eqdev.server.model.AppUser;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -46,6 +48,26 @@ public class JwtService {
 
     public static Long extractUserId(Jwt jwt) {
         return Long.parseLong(jwt.getSubject());
+    }
+
+    public static Jwt currentJwtOrNull() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof Jwt jwt) {
+            return jwt;
+        }
+        return null;
+    }
+
+    public static Long extractUserIdOrNull(Jwt jwt) {
+        return jwt != null && jwt.getSubject() != null ? Long.parseLong(jwt.getSubject()) : null;
+    }
+
+    public static boolean isAdmin(Jwt jwt) {
+        if (jwt == null) {
+            return false;
+        }
+        List<String> roles = jwt.getClaimAsStringList("roles");
+        return roles != null && roles.stream().anyMatch(role -> "ROLE_ADMIN".equalsIgnoreCase(role));
     }
 
     static String normalizeRole(String role) {

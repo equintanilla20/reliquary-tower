@@ -107,4 +107,23 @@ class DeckValidationServiceTest {
         assertEquals(1, response.violations().size());
         assertEquals(ViolationCode.DECK_SIZE_TOO_SMALL, response.violations().get(0).code());
     }
+
+    @Test
+    void validateDeck_PrivateDeckViewedByNonOwner_ShouldThrowDeckNotFoundException() {
+        org.eqdev.server.model.AppUser owner = new org.eqdev.server.model.AppUser();
+        owner.setId(1L);
+
+        Deck deck = new Deck();
+        deck.setDeckId(3L);
+        deck.setDeckName("Secret Brew");
+        deck.setFormat(DeckFormat.CASUAL);
+        deck.setVisibility(org.eqdev.server.model.DeckVisibility.PRIVATE);
+        deck.setUser(owner);
+        deck.setDeckCards(new ArrayList<>());
+
+        when(deckRepository.findWithCardsByDeckId(3L)).thenReturn(Optional.of(deck));
+
+        assertThrows(DeckNotFoundException.class, () -> deckValidationService.validateDeck(3L, 2L, false));
+        assertTrue(deckValidationService.validateDeck(3L, 1L, false).valid());
+    }
 }

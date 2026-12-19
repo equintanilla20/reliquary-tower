@@ -24,6 +24,7 @@ import org.eqdev.server.dto.response.ManaCurveBucketResponse;
 import org.eqdev.server.dto.response.TypeCountResponse;
 import org.eqdev.server.dto.response.ViolationCode;
 import org.eqdev.server.model.DeckFormat;
+import org.eqdev.server.model.DeckVisibility;
 import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.CardService;
@@ -64,6 +65,7 @@ class DeckGraphQLControllerTest {
             1L,
             "Izzet Prowess",
             DeckFormat.STANDARD,
+            DeckVisibility.PUBLIC,
             "mtg_pro",
             "2026-12-01T12:00:00",
             "2026-12-01T12:00:00",
@@ -83,7 +85,7 @@ class DeckGraphQLControllerTest {
             "R", "R", "ktk", "Khans of Tarkir", "Haste,Prowess", null, List.of(), null, null, null, null, null, null, null
         );
 
-        when(deckService.getDeckById(1L)).thenReturn(deck);
+        when(deckService.getDeckById(1L, null, false)).thenReturn(deck);
         when(cardService.getCardsByIds(Set.of(100L, 200L))).thenReturn(Map.of(100L, bolt, 200L, swiftspear));
 
         graphQlTester.document("""
@@ -92,6 +94,7 @@ class DeckGraphQLControllerTest {
                         deckId
                         deckName
                         format
+                        visibility
                         username
                         notes
                         cards {
@@ -109,6 +112,7 @@ class DeckGraphQLControllerTest {
             .execute()
             .path("deckById.username").entity(String.class).isEqualTo("mtg_pro")
             .path("deckById.format").entity(DeckFormat.class).isEqualTo(DeckFormat.STANDARD)
+            .path("deckById.visibility").entity(DeckVisibility.class).isEqualTo(DeckVisibility.PUBLIC)
             .path("deckById.cards[0].zone").entity(DeckZone.class).isEqualTo(DeckZone.MAINBOARD)
             .path("deckById.cards[0].card.cardName").entity(String.class).isEqualTo("Lightning Bolt")
             .path("deckById.cards[1].zone").entity(DeckZone.class).isEqualTo(DeckZone.SIDEBOARD)
@@ -122,7 +126,7 @@ class DeckGraphQLControllerTest {
     @WithMockJwt(userId = 99L, username = "admin", roles = {"ROLE_ADMIN"})
     void allDecks_WithoutCardSubfield_ShouldNotInvokeCardBatchLoader() {
         DeckResponse deck = new DeckResponse(
-            1L, "Mono Red", DeckFormat.CASUAL, "mtg_pro", null, null, null,
+            1L, "Mono Red", DeckFormat.CASUAL, DeckVisibility.PUBLIC, "mtg_pro", null, null, null,
             List.of(new DeckCardResponse(100L, 4, DeckZone.MAINBOARD))
         );
         when(deckService.allDecks()).thenReturn(List.of(deck));
@@ -133,6 +137,7 @@ class DeckGraphQLControllerTest {
                         deckId
                         deckName
                         format
+                        visibility
                         username
                         cards {
                             cardId
@@ -145,6 +150,7 @@ class DeckGraphQLControllerTest {
             .execute()
             .path("allDecks[0].deckName").entity(String.class).isEqualTo("Mono Red")
             .path("allDecks[0].format").entity(DeckFormat.class).isEqualTo(DeckFormat.CASUAL)
+            .path("allDecks[0].visibility").entity(DeckVisibility.class).isEqualTo(DeckVisibility.PUBLIC)
             .path("allDecks[0].cards[0].quantity").entity(Integer.class).isEqualTo(4)
             .path("allDecks[0].cards[0].zone").entity(DeckZone.class).isEqualTo(DeckZone.MAINBOARD);
 
@@ -153,40 +159,44 @@ class DeckGraphQLControllerTest {
 
     @Test
     @WithMockJwt(userId = 1L, username = "mtg_pro")
-    void createDeck_WithDefaultAndExplicitFormat_ShouldDelegateCorrectly() {
+    void createDeck_WithFormatAndVisibility_ShouldDelegateCorrectly() {
         DeckResponse cmdDeck = new DeckResponse(
-            2L, "Ur-Dragon", DeckFormat.COMMANDER, "mtg_pro", null, null, null, List.of()
+            2L, "Ur-Dragon", DeckFormat.COMMANDER, DeckVisibility.PRIVATE, "mtg_pro", null, null, null, List.of()
         );
-        when(deckService.createDeck("Ur-Dragon", 1L, DeckFormat.COMMANDER)).thenReturn(cmdDeck);
+        when(deckService.createDeck("Ur-Dragon", 1L, DeckFormat.COMMANDER, DeckVisibility.PRIVATE)).thenReturn(cmdDeck);
 
         graphQlTester.document("""
                 mutation {
-                    createDeck(deckName: "Ur-Dragon", format: COMMANDER) {
+                    createDeck(deckName: "Ur-Dragon", format: COMMANDER, visibility: PRIVATE) {
                         deckId
                         deckName
                         format
+                        visibility
                     }
                 }
                 """)
             .execute()
-            .path("createDeck.format").entity(DeckFormat.class).isEqualTo(DeckFormat.COMMANDER);
+            .path("createDeck.format").entity(DeckFormat.class).isEqualTo(DeckFormat.COMMANDER)
+            .path("createDeck.visibility").entity(DeckVisibility.class).isEqualTo(DeckVisibility.PRIVATE);
 
-        verify(deckService).createDeck("Ur-Dragon", 1L, DeckFormat.COMMANDER);
+        verify(deckService).createDeck("Ur-Dragon", 1L, DeckFormat.COMMANDER, DeckVisibility.PRIVATE);
     }
 
     @Test
     @WithMockJwt(userId = 1L, username = "mtg_pro")
-    void updateDeck_WithNotesAndFormat_ShouldUseAuthenticatedUserId() {
+    void updateDeck_WithNotesFormatAndVisibility_ShouldUseAuthenticatedUserId() {
         DeckResponse updated = new DeckResponse(
-            1L, "Updated Deck", DeckFormat.STANDARD, "mtg_pro", null, null, "New notes", List.of()
+            1L, "Updated Deck", DeckFormat.STANDARD, DeckVisibility.PRIVATE, "mtg_pro", null, null, "New notes", List.of()
         );
-        when(deckService.updateDeck(1L, "Updated Deck", 1L, DeckFormat.STANDARD, "New notes")).thenReturn(updated);
+        when(deckService.updateDeck(1L, "Updated Deck", 1L, DeckFormat.STANDARD, "New notes", DeckVisibility.PRIVATE))
+            .thenReturn(updated);
 
         graphQlTester.document("""
                 mutation {
-                    updateDeck(deckId: "1", deckName: "Updated Deck", format: STANDARD, notes: "New notes") {
+                    updateDeck(deckId: "1", deckName: "Updated Deck", format: STANDARD, notes: "New notes", visibility: PRIVATE) {
                         deckName
                         format
+                        visibility
                         notes
                     }
                 }
@@ -194,6 +204,7 @@ class DeckGraphQLControllerTest {
             .execute()
             .path("updateDeck.deckName").entity(String.class).isEqualTo("Updated Deck")
             .path("updateDeck.format").entity(DeckFormat.class).isEqualTo(DeckFormat.STANDARD)
+            .path("updateDeck.visibility").entity(DeckVisibility.class).isEqualTo(DeckVisibility.PRIVATE)
             .path("updateDeck.notes").entity(String.class).isEqualTo("New notes");
     }
 
@@ -201,7 +212,7 @@ class DeckGraphQLControllerTest {
     @WithMockJwt(userId = 1L, username = "mtg_pro")
     void moveCardZone_ShouldDelegateToDeckService() {
         DeckResponse moved = new DeckResponse(
-            1L, "Burn", DeckFormat.STANDARD, "mtg_pro", null, null, null,
+            1L, "Burn", DeckFormat.STANDARD, DeckVisibility.PUBLIC, "mtg_pro", null, null, null,
             List.of(new DeckCardResponse(100L, 2, DeckZone.SIDEBOARD))
         );
         when(deckService.moveCardZone(1L, 100L, DeckZone.MAINBOARD, DeckZone.SIDEBOARD, 2, 1L)).thenReturn(moved);
@@ -226,7 +237,7 @@ class DeckGraphQLControllerTest {
     @WithMockJwt(userId = 1L, username = "mtg_pro")
     void changeDeckCardPrinting_DefaultZone_ShouldSwapToNewPrinting() {
         DeckResponse swapped = new DeckResponse(
-            1L, "Burn", DeckFormat.COMMANDER, "mtg_pro", null, null, null,
+            1L, "Burn", DeckFormat.COMMANDER, DeckVisibility.PUBLIC, "mtg_pro", null, null, null,
             List.of(new DeckCardResponse(200L, 1, DeckZone.MAINBOARD))
         );
         when(deckService.changeDeckCardPrinting(1L, 100L, 200L, DeckZone.MAINBOARD, null, 1L)).thenReturn(swapped);
@@ -253,7 +264,7 @@ class DeckGraphQLControllerTest {
     @WithMockJwt(userId = 1L, username = "mtg_pro")
     void myDecks_ShouldFetchDecksForAuthenticatedUser() {
         DeckResponse deck = new DeckResponse(
-            1L, "Dimir Control", DeckFormat.STANDARD, "mtg_pro", null, null, null, List.of()
+            1L, "Dimir Control", DeckFormat.STANDARD, DeckVisibility.PUBLIC, "mtg_pro", null, null, null, List.of()
         );
         when(deckService.allDecksForUserId(1L)).thenReturn(List.of(deck));
 
@@ -263,12 +274,14 @@ class DeckGraphQLControllerTest {
                         deckId
                         deckName
                         format
+                        visibility
                     }
                 }
                 """)
             .execute()
             .path("myDecks[0].deckName").entity(String.class).isEqualTo("Dimir Control")
-            .path("myDecks[0].format").entity(DeckFormat.class).isEqualTo(DeckFormat.STANDARD);
+            .path("myDecks[0].format").entity(DeckFormat.class).isEqualTo(DeckFormat.STANDARD)
+            .path("myDecks[0].visibility").entity(DeckVisibility.class).isEqualTo(DeckVisibility.PUBLIC);
     }
 
     @Test
@@ -295,7 +308,7 @@ class DeckGraphQLControllerTest {
                 )
             )
         );
-        when(deckValidationService.validateDeck(1L)).thenReturn(validation);
+        when(deckValidationService.validateDeck(1L, null, false)).thenReturn(validation);
 
         graphQlTester.document("""
                 query {
@@ -337,7 +350,7 @@ class DeckGraphQLControllerTest {
             50.0,
             List.of(new DeckCardOwnershipResponse(100L, "Lightning Bolt", DeckZone.MAINBOARD, 4, 2, 1, 2))
         );
-        when(deckAnalyticsService.getDeckOwnership(1L, 1L)).thenReturn(ownership);
+        when(deckAnalyticsService.getDeckOwnership(1L, 1L, false)).thenReturn(ownership);
 
         graphQlTester.document("""
                 query {
@@ -374,7 +387,7 @@ class DeckGraphQLControllerTest {
             List.of(new ColorCountResponse("W", 0), new ColorCountResponse("R", 22)),
             List.of(new TypeCountResponse("Instant", 12), new TypeCountResponse("Land", 24))
         );
-        when(deckAnalyticsService.getDeckStats(1L)).thenReturn(stats);
+        when(deckAnalyticsService.getDeckStats(1L, null, false)).thenReturn(stats);
 
         graphQlTester.document("""
                 query {
@@ -399,7 +412,7 @@ class DeckGraphQLControllerTest {
     @WithMockJwt(userId = 1L, username = "mtg_pro")
     void importDeckList_ShouldDelegateAndReturnResult() {
         DeckResponse deck = new DeckResponse(
-            1L, "Burn", DeckFormat.STANDARD, "mtg_pro", null, null, null,
+            1L, "Burn", DeckFormat.STANDARD, DeckVisibility.PUBLIC, "mtg_pro", null, null, null,
             List.of(new DeckCardResponse(100L, 4, DeckZone.MAINBOARD))
         );
         DeckImportResultResponse importResult = new DeckImportResultResponse(deck, 4, List.of("1 Unknown Card"));
@@ -427,7 +440,7 @@ class DeckGraphQLControllerTest {
 
     @Test
     void exportDeckList_ShouldReturnFormattedText() {
-        when(deckImportExportService.exportDeckList(1L)).thenReturn("Deck\n4 Lightning Bolt (FDN)");
+        when(deckImportExportService.exportDeckList(1L, null, false)).thenReturn("Deck\n4 Lightning Bolt (FDN)");
 
         graphQlTester.document("""
                 query {

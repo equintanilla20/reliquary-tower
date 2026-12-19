@@ -285,4 +285,65 @@ class DeckServiceTest {
             deckService.changeDeckCardPrinting(1L, 100L, 200L, DeckZone.MAINBOARD, null, 999L)
         );
     }
+
+    @Test
+    void createAndUpdateDeck_VisibilityDefaultsToPublicAndTogglesCleanly() {
+        when(appUserRepository.findById(1L)).thenReturn(Optional.of(testUser));
+        when(deckRepository.save(any(Deck.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DeckResponse defaultDeck = deckService.createDeck("Public Brew", 1L, DeckFormat.STANDARD);
+        assertEquals(DeckVisibility.PUBLIC, defaultDeck.visibility());
+
+        DeckResponse privateDeck = deckService.createDeck("Secret Tech", 1L, DeckFormat.STANDARD, DeckVisibility.PRIVATE);
+        assertEquals(DeckVisibility.PRIVATE, privateDeck.visibility());
+
+        testDeck.setVisibility(DeckVisibility.PRIVATE);
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+
+        DeckResponse preserved = deckService.updateDeck(1L, "Still Secret", 1L, null, null, null);
+        assertEquals(DeckVisibility.PRIVATE, preserved.visibility());
+
+        DeckResponse published = deckService.updateDeck(1L, "Now Public", 1L, null, null, DeckVisibility.PUBLIC);
+        assertEquals(DeckVisibility.PUBLIC, published.visibility());
+    }
+
+    @Test
+    void getDeckById_PrivateDeck_ShouldAllowOwnerAndAdminAndThrowNotFoundForOthers() {
+        testDeck.setVisibility(DeckVisibility.PRIVATE);
+        when(deckRepository.findById(1L)).thenReturn(Optional.of(testDeck));
+
+        assertEquals("Sultai Midrange", deckService.getDeckById(1L, 1L, false).deckName());
+        assertEquals("Sultai Midrange", deckService.getDeckById(1L, 999L, true).deckName());
+        assertThrows(DeckNotFoundException.class, () -> deckService.getDeckById(1L, null, false));
+        assertThrows(DeckNotFoundException.class, () -> deckService.getDeckById(1L, 2L, false));
+    }
+
+    @Test
+    void allDecksForUser_PrivateDecks_ShouldBeHiddenFromNonOwnersAndVisibleToOwnerAndAdmin() {
+        Deck publicDeck = new Deck();
+        publicDeck.setDeckId(1L);
+        publicDeck.setDeckName("Public List");
+        publicDeck.setVisibility(DeckVisibility.PUBLIC);
+        publicDeck.setUser(testUser);
+
+        Deck privateDeck = new Deck();
+        privateDeck.setDeckId(2L);
+        privateDeck.setDeckName("Secret List");
+        privateDeck.setVisibility(DeckVisibility.PRIVATE);
+        privateDeck.setUser(testUser);
+
+        when(deckRepository.findByUserUsernameAndVisibility("mtg_pro", DeckVisibility.PUBLIC))
+            .thenReturn(java.util.List.of(publicDeck));
+        when(deckRepository.findByUserUsername("mtg_pro"))
+            .thenReturn(java.util.List.of(publicDeck, privateDeck));
+
+        // Anonymous sees only public
+        assertEquals(1, deckService.allDecksForUser("mtg_pro", null, false).size());
+        // Other logged-in user sees only public
+        assertEquals(1, deckService.allDecksForUser("mtg_pro", 2L, false).size());
+        // Owner sees both
+        assertEquals(2, deckService.allDecksForUser("mtg_pro", 1L, false).size());
+        // Admin sees both
+        assertEquals(2, deckService.allDecksForUser("mtg_pro", 99L, true).size());
+    }
 }
