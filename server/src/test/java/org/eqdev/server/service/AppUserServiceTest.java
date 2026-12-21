@@ -4,12 +4,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.eqdev.server.dto.LoginRequest;
 import org.eqdev.server.dto.RegisterUser;
 import org.eqdev.server.dto.UpdateUserProfile;
 import org.eqdev.server.dto.response.AuthResponse;
+import org.eqdev.server.dto.response.PublicUserResponse;
 import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.exception.DuplicateResourceException;
 import org.eqdev.server.exception.InvalidCredentialsException;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -177,5 +180,17 @@ class AppUserServiceTest {
         assertThrows(UserNotFoundException.class, () -> {
             userService.getByUsername("unknown");
         });
+    }
+
+    @Test
+    void searchUsers_ShouldTrimQueryAndReturnPublicUsers() {
+        when(userRepository.findByUsernameContainingIgnoreCaseOrderByUsernameAsc("wiz", PageRequest.of(0, 10)))
+            .thenReturn(List.of(testUser));
+
+        List<PublicUserResponse> results = userService.searchUsers("  wiz  ", 0, 10);
+
+        assertEquals(1, results.size());
+        assertEquals(1L, results.get(0).id());
+        assertEquals("mtg_wizard", results.get(0).username());
     }
 }

@@ -70,6 +70,31 @@ public class DeckGraphQLController {
     }
 
     @QueryMapping
+    public List<DeckResponse> publicDecks(
+        @Argument String query,
+        @Argument DeckFormat format,
+        @Argument @Min(0) Integer page,
+        @Argument @Min(1) @Max(100) Integer size
+    ) {
+        int pageNum = page != null ? page : 0;
+        int pageSize = size != null ? size : 20;
+        log.debug("GraphQL Query received: publicDecks format={}, page={}, size={}", format, pageNum, pageSize);
+        return deckService.publicDecks(query, format, pageNum, pageSize);
+    }
+
+    @QueryMapping
+    public List<DeckResponse> publicDecksContainingCard(
+        @Argument @NotBlank String cardName,
+        @Argument @Min(0) Integer page,
+        @Argument @Min(1) @Max(100) Integer size
+    ) {
+        int pageNum = page != null ? page : 0;
+        int pageSize = size != null ? size : 10;
+        log.debug("GraphQL Query received: publicDecksContainingCard page={}, size={}", pageNum, pageSize);
+        return deckService.publicDecksContainingCard(cardName, pageNum, pageSize);
+    }
+
+    @QueryMapping
     @PreAuthorize("isAuthenticated()")
     public List<DeckResponse> myDecks(@AuthenticationPrincipal Jwt jwt) {
         Long userId = JwtService.extractUserId(jwt);

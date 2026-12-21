@@ -7,6 +7,7 @@ import org.eqdev.server.dto.LoginRequest;
 import org.eqdev.server.dto.RegisterUser;
 import org.eqdev.server.dto.UpdateUserProfile;
 import org.eqdev.server.dto.response.AuthResponse;
+import org.eqdev.server.dto.response.PublicUserResponse;
 import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.exception.DuplicateResourceException;
 import org.eqdev.server.exception.InvalidCredentialsException;
@@ -14,6 +15,7 @@ import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.repository.AppUserRepository;
 import org.eqdev.server.security.JwtService;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -128,6 +130,16 @@ public class AppUserService {
         AppUser user = userRepository.findByEmail(email)
             .orElseThrow(() -> new UserNotFoundException("User with email " + email + " not found"));
         return UserResponse.from(user);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicUserResponse> searchUsers(String query, int page, int size) {
+        String trimmed = query.trim();
+        return userRepository.findByUsernameContainingIgnoreCaseOrderByUsernameAsc(
+                trimmed, PageRequest.of(page, size)
+            ).stream()
+            .map(PublicUserResponse::from)
+            .toList();
     }
 
     private AuthResponse buildAuthResponse(AppUser user) {
