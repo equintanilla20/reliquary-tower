@@ -1,7 +1,13 @@
 package org.eqdev.server.service;
 
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.eqdev.server.dto.response.DeckResponse;
 import org.eqdev.server.exception.CardNotFoundException;
@@ -19,6 +25,7 @@ import org.eqdev.server.repository.AppUserRepository;
 import org.eqdev.server.repository.CardRepository;
 import org.eqdev.server.repository.DeckRepository;
 import org.eqdev.server.security.DeckAccessPolicy;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +48,42 @@ public class DeckService {
     @Transactional(readOnly = true)
     public List<DeckResponse> allDecks() {
         return deckRepository.findAll().stream()
+            .map(DeckResponse::from)
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeckResponse> publicDecks(String query, DeckFormat format, int page, int size) {
+        Collection<DeckFormat> formats = format != null ? List.of(format) : EnumSet.allOf(DeckFormat.class);
+        String normalizedQuery = query != null ? query.trim() : "";
+        List<Long> deckIds = deckRepository.findDeckIdsByVisibilityAndFilters(
+            DeckVisibility.PUBLIC,
+            formats,
+            normalizedQuery,
+            PageRequest.of(page, size)
+        );
+        return loadDecksInOrder(deckIds);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeckResponse> publicDecksContainingCard(String cardName, int page, int size) {
+        List<Long> deckIds = deckRepository.findDeckIdsByVisibilityAndCardName(
+            DeckVisibility.PUBLIC,
+            cardName.trim(),
+            PageRequest.of(page, size)
+        );
+        return loadDecksInOrder(deckIds);
+    }
+
+    private List<DeckResponse> loadDecksInOrder(List<Long> deckIds) {
+        if (deckIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Deck> byId = deckRepository.findByDeckIdIn(deckIds).stream()
+            .collect(Collectors.toMap(Deck::getDeckId, Function.identity()));
+        return deckIds.stream()
+            .map(byId::get)
+            .filter(Objects::nonNull)
             .map(DeckResponse::from)
             .toList();
     }

@@ -784,6 +784,96 @@ class PostgresIntegrationTest {
         assertEquals("PUBLIC", bobDecks.get(0).get("visibility"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void publicDiscoveryQueries_ShouldBrowseFilterAndSearchPublicDecksAndUsersInPostgres() {
+        Card solRingCmd = cardRepository.save(buildCard(
+            "Sol Ring", "uncommon", "Artifact", 1.0, null, null, "cmd", "Commander",
+            Map.of("commander", "legal")
+        ));
+        Card solRingLea = cardRepository.save(buildCard(
+            "Sol Ring", "uncommon", "Artifact", 1.0, null, null, "lea", "Alpha",
+            Map.of("commander", "legal")
+        ));
+
+        Map<String, Object> aliceReg = executeGraphQl("""
+            mutation {
+                registerUser(input: { username: "cyber_alice", email: "alice@disc.org", password: "password123" }) {
+                    token
+                }
+            }
+            """, null);
+        String aliceToken = (String) ((Map<String, Object>) ((Map<String, Object>) aliceReg.get("data")).get("registerUser")).get("token");
+
+        Map<String, Object> bobReg = executeGraphQl("""
+            mutation {
+                registerUser(input: { username: "cyber_bob", email: "bob@disc.org", password: "password123" }) {
+                    token
+                }
+            }
+            """, null);
+        String bobToken = (String) ((Map<String, Object>) ((Map<String, Object>) bobReg.get("data")).get("registerUser")).get("token");
+
+        // Create 3 decks: 1st public Standard, 2nd private Commander (must stay hidden), 3rd public Commander (most recent)
+        Map<String, Object> stdResp = executeGraphQl("""
+            mutation { createDeck(deckName: "Neon Burn", format: STANDARD, visibility: PUBLIC) { deckId } }
+            """, aliceToken);
+        String stdDeckId = (String) ((Map<String, Object>) ((Map<String, Object>) stdResp.get("data")).get("createDeck")).get("deckId");
+
+        Map<String, Object> privResp = executeGraphQl("""
+            mutation { createDeck(deckName: "Hidden Tech", format: COMMANDER, visibility: PRIVATE) { deckId } }
+            """, aliceToken);
+        String privDeckId = (String) ((Map<String, Object>) ((Map<String, Object>) privResp.get("data")).get("createDeck")).get("deckId");
+
+        Map<String, Object> cmdResp = executeGraphQl("""
+            mutation { createDeck(deckName: "Neon Ramp EDH", format: COMMANDER, visibility: PUBLIC) { deckId } }
+            """, bobToken);
+        String cmdDeckId = (String) ((Map<String, Object>) ((Map<String, Object>) cmdResp.get("data")).get("createDeck")).get("deckId");
+
+        // Add different printings of Sol Ring to all 3 decks (plus 2 zones on cmdDeck to verify deduplication)
+        executeGraphQl("""
+            mutation {
+                a: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: MAINBOARD) { deckId }
+                p: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: MAINBOARD) { deckId }
+            }
+            """.formatted(stdDeckId, solRingCmd.getCardId(), privDeckId, solRingCmd.getCardId()), aliceToken);
+
+        executeGraphQl("""
+            mutation {
+                m: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: MAINBOARD) { deckId }
+                mb: addCardToDeck(deckId: "%s", cardId: "%d", quantity: 1, zone: MAYBEBOARD) { deckId }
+            }
+            """.formatted(cmdDeckId, solRingLea.getCardId(), cmdDeckId, solRingCmd.getCardId()), bobToken);
+
+        // 1. publicDecks returns only PUBLIC decks ordered newest-first
+        Map<String, Object> browseResp = executeGraphQl("""
+            query { publicDecks { deckId deckName format visibility username } }
+            """, null);
+        List<Map<String, Object>> browsed = (List<Map<String, Object>>) ((Map<String, Object>) browseResp.get("data")).get("publicDecks");
+        assertEquals(List.of(cmdDeckId, stdDeckId), browsed.stream().map(d -> (String) d.get("deckId")).toList());
+
+        // 2. publicDecks with query + format filter
+        Map<String, Object> filteredResp = executeGraphQl("""
+            query { publicDecks(query: "neon", format: STANDARD) { deckId deckName } }
+            """, null);
+        List<Map<String, Object>> filtered = (List<Map<String, Object>>) ((Map<String, Object>) filteredResp.get("data")).get("publicDecks");
+        assertEquals(List.of(stdDeckId), filtered.stream().map(d -> (String) d.get("deckId")).toList());
+
+        // 3. publicDecksContainingCard matches any printing case-insensitively, excludes PRIVATE, deduplicates zones, sorts newest-first
+        Map<String, Object> byCardResp = executeGraphQl("""
+            query { publicDecksContainingCard(cardName: "sol ring") { deckId deckName } }
+            """, null);
+        List<Map<String, Object>> byCard = (List<Map<String, Object>>) ((Map<String, Object>) byCardResp.get("data")).get("publicDecksContainingCard");
+        assertEquals(List.of(cmdDeckId, stdDeckId), byCard.stream().map(d -> (String) d.get("deckId")).toList());
+
+        // 4. searchUsers searches case-insensitively and returns alphabetically ordered PublicUsers without auth
+        Map<String, Object> usersResp = executeGraphQl("""
+            query { searchUsers(query: "CYBER_") { id username } }
+            """, null);
+        List<Map<String, Object>> users = (List<Map<String, Object>>) ((Map<String, Object>) usersResp.get("data")).get("searchUsers");
+        assertEquals(List.of("cyber_alice", "cyber_bob"), users.stream().map(u -> (String) u.get("username")).toList());
+    }
+
     private Map<String, Object> executeGraphQlWithVariables(String query, Map<String, Object> variables, String bearerToken) {
         RestClient.RequestBodySpec req = restClient.post()
             .uri("/graphql")

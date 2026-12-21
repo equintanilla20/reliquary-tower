@@ -72,7 +72,7 @@ Authorization: Bearer <token>
 
 | Access Level | Operations |
 | :--- | :--- |
-| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `deckById`, `validateDeck`, `deckStats`, `exportDeckList`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
+| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `searchUsers`, `publicDecks`, `publicDecksContainingCard`, `deckById`, `validateDeck`, `deckStats`, `exportDeckList`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
 | **Authenticated** (`ROLE_USER` or `ROLE_ADMIN`) | **Queries:** `me`, `myDecks`, `myInventory`, `deckOwnership`<br>**Mutations:** `updateUserProfile`, `deleteAccount`, `createDeck`, `addCardToInventory`, `updateInventoryQuantity`, `removeCardFromInventory` |
 | **Authenticated + Resource Owner** | **Mutations:** `updateDeck`, `deleteDeck`, `addCardToDeck`, `removeCardFromDeck`, `moveCardZone`, `changeDeckCardPrinting`, `importDeckList` |
 | **Admin Only** (`ROLE_ADMIN`) | **Queries:** `allUsers`, `userByUsername`, `userByEmail`, `allDecks` |
@@ -116,9 +116,10 @@ GraphQL application errors are returned with **HTTP `200`** and a standard Graph
 
 ## 4. Data Types & Field Conventions
 
-### `User` & `AuthPayload`
+### `User`, `PublicUser` & `AuthPayload`
 - `User.id` is serialized as a GraphQL `ID!` (string representation of a numeric `Long`).
 - `User.role` is normalized with the `ROLE_` prefix (e.g. `"ROLE_USER"`, `"ROLE_ADMIN"`).
+- `PublicUser` exposes only `id` and `username` for public user discovery (`searchUsers`) without leaking email addresses or roles.
 - `AuthPayload.tokenType` is always `"Bearer"`.
 
 ### `Card` & `LegalityEntry`
@@ -178,6 +179,7 @@ GraphQL application errors are returned with **HTTP `200`** and a standard Graph
 | `allUsers` | Admin | None | `[User!]!`. Returns all registered users. |
 | `userByUsername(username: String!)` | Admin | `username`: non-blank | `User`. Throws `NOT_FOUND` if no user matches. |
 | `userByEmail(email: String!)` | Admin | `email`: non-blank, valid email | `User`. Throws `NOT_FOUND` if no user matches. |
+| `searchUsers(query: String!, page: Int = 0, size: Int = 10)` | Public | `query`: non-blank<br>`page`: `>= 0` (default `0`)<br>`size`: `1..100` (default `10`) | `[PublicUser!]!`. Case-insensitive substring search on `username`, sorted alphabetically. Never exposes emails or roles. |
 
 ---
 
@@ -226,6 +228,8 @@ All card queries are **public** and sorted by `cardName` ascending.
 
 | Query | Auth | Arguments & Validation | Returns & Behavior |
 | :--- | :--- | :--- | :--- |
+| `publicDecks(query: String, format: DeckFormat, page: Int = 0, size: Int = 20)` | Public | `query`: optional deck name filter<br>`format`: optional `DeckFormat`<br>`page`: `>= 0` (default `0`)<br>`size`: `1..100` (default `20`) | `[Deck!]!`. Returns only `PUBLIC` decks sorted by `createdAt DESC` (newest first, tie-broken by `deckId DESC`). Optional `query` performs a case-insensitive substring match against `deckName`. |
+| `publicDecksContainingCard(cardName: String!, page: Int = 0, size: Int = 10)` | Public | `cardName`: non-blank<br>`page`: `>= 0` (default `0`)<br>`size`: `1..100` (default `10`) | `[Deck!]!`. Returns `PUBLIC` decks containing any printing of `cardName` (case-insensitive exact name match), sorted by `createdAt DESC` (newest first). |
 | `myDecks` | Authenticated | None | `[Deck!]!`. Returns all decks owned by the authenticated user. |
 | `deckById(deckId: ID!)` | Public / Owner | `deckId`: numeric ID | `Deck`. Returns the deck with its `cards`. Throws `NOT_FOUND` if missing or `PRIVATE` to the caller. |
 | `validateDeck(deckId: ID!)` | Public / Owner | `deckId`: numeric ID | `DeckValidationResult!`. Evaluates the deck against its `DeckFormat` rules (`CASUAL`: always valid; `STANDARD`: `>= 60` mainboard, `<= 15` sideboard, no commander zone, 4-copy limit, `"standard"` legality; `COMMANDER`: 1 commander or 2 legally paired commanders via `Partner`, `Partner with`, `Friends forever`, `Choose a Background` + `Background`, or `Doctor's companion` + `Time Lord Doctor`, exact 100 across `COMMANDER + MAINBOARD`, no sideboard, singleton, combined color identity subset, `"commander"` legality). Throws `NOT_FOUND` if missing or `PRIVATE` to the caller. |

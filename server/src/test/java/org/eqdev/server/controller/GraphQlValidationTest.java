@@ -302,4 +302,58 @@ class GraphQlValidationTest {
             });
         verifyNoInteractions(deckImportExportService);
     }
+
+    @Test
+    void searchUsers_BlankQuery_ShouldReturnBadRequest() {
+        graphQlTester.document("""
+                query {
+                    searchUsers(query: "   ") {
+                        id
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.BAD_REQUEST, errors.get(0).getErrorType());
+            });
+        verifyNoInteractions(appUserService);
+    }
+
+    @Test
+    void publicDecks_InvalidPagination_ShouldReturnBadRequest() {
+        graphQlTester.document("""
+                query {
+                    publicDecks(page: -1, size: 101) {
+                        deckId
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.BAD_REQUEST, errors.get(0).getErrorType());
+            });
+        verifyNoInteractions(deckService);
+    }
+
+    @Test
+    void publicDecksContainingCard_BlankCardName_ShouldReturnBadRequest() {
+        graphQlTester.document("""
+                query {
+                    publicDecksContainingCard(cardName: " ") {
+                        deckId
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.BAD_REQUEST, errors.get(0).getErrorType());
+            });
+        verifyNoInteractions(deckService);
+    }
 }

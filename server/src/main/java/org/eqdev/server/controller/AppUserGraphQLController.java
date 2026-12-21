@@ -6,6 +6,7 @@ import org.eqdev.server.dto.LoginRequest;
 import org.eqdev.server.dto.RegisterUser;
 import org.eqdev.server.dto.UpdateUserProfile;
 import org.eqdev.server.dto.response.AuthResponse;
+import org.eqdev.server.dto.response.PublicUserResponse;
 import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.security.JwtService;
 import org.eqdev.server.service.AppUserService;
@@ -20,6 +21,8 @@ import org.springframework.validation.annotation.Validated;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import lombok.extern.slf4j.Slf4j;
 
@@ -61,6 +64,18 @@ public class AppUserGraphQLController {
     public UserResponse userByEmail(@Argument @NotBlank @Email String email) {
         log.info("Admin action by user ID {}: userByEmail", JwtService.extractUserIdOrNull(JwtService.currentJwtOrNull()));
         return appUserService.getByEmail(email);
+    }
+
+    @QueryMapping
+    public List<PublicUserResponse> searchUsers(
+        @Argument @NotBlank String query,
+        @Argument @Min(0) Integer page,
+        @Argument @Min(1) @Max(100) Integer size
+    ) {
+        int pageNum = page != null ? page : 0;
+        int pageSize = size != null ? size : 10;
+        log.debug("GraphQL Query received: searchUsers page={}, size={}", pageNum, pageSize);
+        return appUserService.searchUsers(query, pageNum, pageSize);
     }
 
     @MutationMapping

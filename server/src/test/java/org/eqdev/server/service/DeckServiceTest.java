@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 
 import org.eqdev.server.dto.response.DeckResponse;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
 
 @ExtendWith(MockitoExtension.class)
 class DeckServiceTest {
@@ -345,5 +348,48 @@ class DeckServiceTest {
         assertEquals(2, deckService.allDecksForUser("mtg_pro", 1L, false).size());
         // Admin sees both
         assertEquals(2, deckService.allDecksForUser("mtg_pro", 99L, true).size());
+    }
+
+    @Test
+    void publicDecks_ShouldQueryPublicDecksAndPreserveRecencyOrder() {
+        Deck older = new Deck();
+        older.setDeckId(10L);
+        older.setDeckName("Older Deck");
+        older.setFormat(DeckFormat.COMMANDER);
+        older.setVisibility(DeckVisibility.PUBLIC);
+        older.setUser(testUser);
+
+        Deck newer = new Deck();
+        newer.setDeckId(20L);
+        newer.setDeckName("Newer Deck");
+        newer.setFormat(DeckFormat.COMMANDER);
+        newer.setVisibility(DeckVisibility.PUBLIC);
+        newer.setUser(testUser);
+
+        when(deckRepository.findDeckIdsByVisibilityAndFilters(
+            DeckVisibility.PUBLIC,
+            EnumSet.allOf(DeckFormat.class),
+            "deck",
+            PageRequest.of(0, 20)
+        )).thenReturn(List.of(20L, 10L));
+        when(deckRepository.findByDeckIdIn(List.of(20L, 10L))).thenReturn(List.of(older, newer));
+
+        List<DeckResponse> result = deckService.publicDecks("  deck ", null, 0, 20);
+
+        assertEquals(List.of(20L, 10L), result.stream().map(DeckResponse::deckId).toList());
+    }
+
+    @Test
+    void publicDecksContainingCard_WhenEmpty_ShouldNotCallFindByDeckIdIn() {
+        when(deckRepository.findDeckIdsByVisibilityAndCardName(
+            DeckVisibility.PUBLIC,
+            "Sol Ring",
+            PageRequest.of(0, 10)
+        )).thenReturn(List.of());
+
+        List<DeckResponse> result = deckService.publicDecksContainingCard(" Sol Ring ", 0, 10);
+
+        assertTrue(result.isEmpty());
+        verify(deckRepository, never()).findByDeckIdIn(any());
     }
 }

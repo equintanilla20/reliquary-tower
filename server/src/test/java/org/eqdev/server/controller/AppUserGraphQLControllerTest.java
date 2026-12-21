@@ -10,6 +10,7 @@ import org.eqdev.server.dto.LoginRequest;
 import org.eqdev.server.dto.RegisterUser;
 import org.eqdev.server.dto.UpdateUserProfile;
 import org.eqdev.server.dto.response.AuthResponse;
+import org.eqdev.server.dto.response.PublicUserResponse;
 import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.AppUserService;
@@ -137,5 +138,23 @@ class AppUserGraphQLControllerTest {
                 """)
             .execute()
             .path("updateUserProfile.username").entity(String.class).isEqualTo("archmage");
+    }
+
+    @Test
+    void searchUsers_ShouldReturnPublicUsersWithoutAuth() {
+        when(appUserService.searchUsers("jace", 0, 10))
+            .thenReturn(List.of(new PublicUserResponse(7L, "jace_beleren")));
+
+        graphQlTester.document("""
+                query {
+                    searchUsers(query: "jace") {
+                        id
+                        username
+                    }
+                }
+                """)
+            .execute()
+            .path("searchUsers[0].id").entity(String.class).isEqualTo("7")
+            .path("searchUsers[0].username").entity(String.class).isEqualTo("jace_beleren");
     }
 }

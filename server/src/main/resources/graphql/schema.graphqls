@@ -83,6 +83,16 @@ type User {
 }
 
 """
+Publicly visible user summary returned by public user search (never exposes email or role).
+"""
+type PublicUser {
+    """Unique numeric identifier for the user."""
+    id: ID!
+    """Unique public username."""
+    username: String!
+}
+
+"""
 Authentication response returned by registerUser and login.
 """
 type AuthPayload {
@@ -413,9 +423,25 @@ type Query {
     userByUsername(username: String!): User
     """[Admin only] Finds a user by exact email address. Throws NOT_FOUND if missing."""
     userByEmail(email: String!): User
+    """
+    [Public] Paginated case-insensitive substring search across public usernames, sorted alphabetically.
+    Never exposes email addresses or security roles. page >= 0 (default 0), 1 <= size <= 100 (default 10).
+    """
+    searchUsers(query: String!, page: Int = 0, size: Int = 10): [PublicUser!]!
 
     """[Admin only] Returns every deck in the system."""
     allDecks: [Deck!]!
+    """
+    [Public] Paginated browse and search of PUBLIC decks sorted by createdAt descending (most recent first).
+    Optional `query` performs a case-insensitive substring match on `deckName`; optional `format` filters by `DeckFormat`.
+    page >= 0 (default 0), 1 <= size <= 100 (default 20).
+    """
+    publicDecks(query: String, format: DeckFormat, page: Int = 0, size: Int = 20): [Deck!]!
+    """
+    [Public] Paginated list of PUBLIC decks containing any printing of `cardName` (case-insensitive exact name match),
+    sorted by createdAt descending (most recent first). page >= 0 (default 0), 1 <= size <= 100 (default 10).
+    """
+    publicDecksContainingCard(cardName: String!, page: Int = 0, size: Int = 10): [Deck!]!
     """[Authenticated] Returns all decks owned by the currently authenticated user."""
     myDecks: [Deck!]!
     """

@@ -450,4 +450,54 @@ class DeckGraphQLControllerTest {
             .execute()
             .path("exportDeckList").entity(String.class).isEqualTo("Deck\n4 Lightning Bolt (FDN)");
     }
+
+    @Test
+    void publicDecks_ShouldDelegateWithDefaultsAndOptionalFilters() {
+        DeckResponse deck = new DeckResponse(
+            12L, "Atraxa Superfriends", DeckFormat.COMMANDER, DeckVisibility.PUBLIC, "mtg_pro",
+            "2026-12-20T01:00:00", "2026-12-20T01:00:00", null, List.of()
+        );
+        when(deckService.publicDecks("atraxa", DeckFormat.COMMANDER, 0, 20)).thenReturn(List.of(deck));
+
+        graphQlTester.document("""
+                query {
+                    publicDecks(query: "atraxa", format: COMMANDER) {
+                        deckId
+                        deckName
+                        format
+                        visibility
+                        username
+                    }
+                }
+                """)
+            .execute()
+            .path("publicDecks[0].deckId").entity(String.class).isEqualTo("12")
+            .path("publicDecks[0].deckName").entity(String.class).isEqualTo("Atraxa Superfriends")
+            .path("publicDecks[0].format").entity(DeckFormat.class).isEqualTo(DeckFormat.COMMANDER);
+
+        verify(deckService).publicDecks("atraxa", DeckFormat.COMMANDER, 0, 20);
+    }
+
+    @Test
+    void publicDecksContainingCard_ShouldDelegateWithDefaults() {
+        DeckResponse deck = new DeckResponse(
+            15L, "Mono Red Burn", DeckFormat.STANDARD, DeckVisibility.PUBLIC, "mtg_pro",
+            "2026-12-20T02:00:00", "2026-12-20T02:00:00", null, List.of()
+        );
+        when(deckService.publicDecksContainingCard("Lightning Bolt", 0, 10)).thenReturn(List.of(deck));
+
+        graphQlTester.document("""
+                query {
+                    publicDecksContainingCard(cardName: "Lightning Bolt") {
+                        deckId
+                        deckName
+                    }
+                }
+                """)
+            .execute()
+            .path("publicDecksContainingCard[0].deckId").entity(String.class).isEqualTo("15")
+            .path("publicDecksContainingCard[0].deckName").entity(String.class).isEqualTo("Mono Red Burn");
+
+        verify(deckService).publicDecksContainingCard("Lightning Bolt", 0, 10);
+    }
 }
