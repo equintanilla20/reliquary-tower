@@ -122,6 +122,8 @@ export interface GraphQLRequestOptions {
   token?: string | null;
   /** Skip clearing stored token / triggering session-expired flow on UNAUTHORIZED (e.g. login). */
   skipUnauthorizedHandler?: boolean;
+  /** For optional-auth queries: if a stale JWT causes HTTP 401, clear it and retry anonymously. */
+  retryAnonymousOn401?: boolean;
 }
 
 export async function graphqlRequest<
@@ -153,6 +155,14 @@ export async function graphqlRequest<
       // Per docs/API.md: HTTP 401 indicates an expired/malformed Bearer token
       // rejected by Spring Security before GraphQL executes.
       if (status === 401) {
+        if (token && options.retryAnonymousOn401) {
+          clearStoredToken();
+          return graphqlRequest<TData, TVariables>(document, variables, {
+            ...options,
+            token: null,
+            retryAnonymousOn401: false,
+          });
+        }
         if (!options.skipUnauthorizedHandler) {
           notifyUnauthorized();
         }

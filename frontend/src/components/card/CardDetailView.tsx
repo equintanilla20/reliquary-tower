@@ -62,7 +62,7 @@ export function CardDetailView({ cardId }: CardDetailViewProps) {
       const cardData = await graphqlRequest<{ cardByCardId: Card | null }>(
         CARD_BY_ID_QUERY,
         { cardId },
-        { skipUnauthorizedHandler: true }
+        { token: null, skipUnauthorizedHandler: true }
       );
 
       if (!cardData.cardByCardId) {
@@ -77,7 +77,7 @@ export function CardDetailView({ cardId }: CardDetailViewProps) {
       const extras = await graphqlRequest<CardDetailExtrasResponse>(
         CARD_PRINTINGS_AND_DECKS_QUERY,
         { cardName: loadedCard.cardName },
-        { skipUnauthorizedHandler: true }
+        { token: null, skipUnauthorizedHandler: true }
       );
       setPrintings(extras.cardPrintings);
       setRecentDecks(extras.publicDecksContainingCard);

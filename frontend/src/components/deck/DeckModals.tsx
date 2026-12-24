@@ -41,7 +41,7 @@ export function PrintingPickerModal({
     graphqlRequest<{ cardPrintings: PrintingOption[] }>(
       CARD_PRINTINGS_QUERY,
       { cardName: entry.card.cardName },
-      { skipUnauthorizedHandler: true }
+      { token: null, skipUnauthorizedHandler: true }
     )
       .then((data) => {
         if (active) setPrintings(data.cardPrintings);
@@ -457,7 +457,7 @@ export function ImportExportModal({
     graphqlRequest<{ exportDeckList: string }>(
       EXPORT_DECK_LIST_QUERY,
       { deckId },
-      { skipUnauthorizedHandler: true }
+      { skipUnauthorizedHandler: true, retryAnonymousOn401: true }
     )
       .then((data) => {
         if (active) setExportText(data.exportDeckList);

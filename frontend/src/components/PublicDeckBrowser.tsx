@@ -50,7 +50,7 @@ export function PublicDeckBrowser() {
             page: targetPage,
             size: PAGE_SIZE,
           },
-          { skipUnauthorizedHandler: true }
+          { token: null, skipUnauthorizedHandler: true }
         );
 
         const nextBatch = data.publicDecks;

@@ -79,7 +79,7 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
       const bundle = await graphqlRequest<DeckDetailBundleResponse>(
         DECK_DETAIL_BUNDLE_QUERY,
         { deckId },
-        { skipUnauthorizedHandler: true }
+        { skipUnauthorizedHandler: true, retryAnonymousOn401: true }
       );
 
       if (!bundle.deckById) {
