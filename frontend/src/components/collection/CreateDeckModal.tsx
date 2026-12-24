@@ -1,0 +1,198 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { DeckFormat, DeckVisibility } from "@/lib/api-types";
+import { ApiError } from "@/lib/graphql-client";
+
+interface CreateDeckModalProps {
+  open: boolean;
+  onClose: () => void;
+  onCreate: (input: {
+    deckName: string;
+    format: DeckFormat;
+    visibility: DeckVisibility;
+  }) => Promise<void>;
+}
+
+export function CreateDeckModal({
+  open,
+  onClose,
+  onCreate,
+}: CreateDeckModalProps) {
+  const [deckName, setDeckName] = useState("");
+  const [format, setFormat] = useState<DeckFormat>("COMMANDER");
+  const [visibility, setVisibility] = useState<DeckVisibility>("PUBLIC");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setDeckName("");
+    setFormat("COMMANDER");
+    setVisibility("PUBLIC");
+    setError(null);
+    inputRef.current?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = deckName.trim();
+    if (!trimmed) {
+      setError("Enter a name for your deck.");
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      await onCreate({ deckName: trimmed, format, visibility });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not create deck.");
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#060711]/80 p-4 backdrop-blur-md"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-deck-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="cyber-panel w-full max-w-md overflow-hidden rounded-xl shadow-2xl">
+        <div
+          className="h-0.5 w-full bg-gradient-to-r from-cyber-orange via-cyber-cyan to-cyber-blue"
+          aria-hidden="true"
+        />
+
+        <div className="p-6">
+          <div className="mb-5 flex items-start justify-between gap-4">
+            <div>
+              <p className="font-mono text-[11px] tracking-[0.2em] text-cyber-cyan uppercase">
+                New Build
+              </p>
+              <h2
+                id="create-deck-title"
+                className="mt-1 text-xl font-semibold text-ink"
+              >
+                Create a deck
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="cursor-pointer rounded-md border border-cyber-indigo/70 px-2.5 py-1 font-mono text-xs text-ink-muted hover:text-ink"
+            >
+              Close
+            </button>
+          </div>
+
+          {error && (
+            <p
+              role="alert"
+              className="mb-4 rounded-lg border border-cyber-orange/60 bg-cyber-orange/10 px-3 py-2 text-xs text-cyber-orange"
+            >
+              {error}
+            </p>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="new-deck-name"
+                className="mb-1.5 block font-mono text-xs text-ink-muted"
+              >
+                DECK NAME
+              </label>
+              <input
+                ref={inputRef}
+                id="new-deck-name"
+                type="text"
+                maxLength={100}
+                value={deckName}
+                onChange={(e) => setDeckName(e.target.value)}
+                placeholder="e.g. Atraxa Superfriends"
+                className="w-full rounded-lg border border-cyber-indigo bg-void/90 px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/50 focus:border-cyber-cyan focus:outline-none focus:ring-1 focus:ring-cyber-cyan/50"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="new-deck-format"
+                className="mb-1.5 block font-mono text-xs text-ink-muted"
+              >
+                FORMAT
+              </label>
+              <select
+                id="new-deck-format"
+                value={format}
+                onChange={(e) => setFormat(e.target.value as DeckFormat)}
+                className="w-full cursor-pointer rounded-lg border border-cyber-indigo bg-void/90 px-3 py-2.5 text-sm text-ink focus:border-cyber-cyan focus:outline-none"
+              >
+                <option value="COMMANDER" className="bg-surface">
+                  Commander
+                </option>
+                <option value="STANDARD" className="bg-surface">
+                  Standard
+                </option>
+                <option value="CASUAL" className="bg-surface">
+                  Casual
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <span className="mb-1.5 block font-mono text-xs text-ink-muted">
+                VISIBILITY
+              </span>
+              <div className="grid grid-cols-2 rounded-lg border border-cyber-indigo bg-void/90 p-1">
+                {(["PUBLIC", "PRIVATE"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={visibility === option}
+                    onClick={() => setVisibility(option)}
+                    className={`cursor-pointer rounded py-1.5 font-mono text-xs transition-all ${
+                      visibility === option
+                        ? option === "PUBLIC"
+                          ? "bg-cyber-cyan/20 text-cyber-cyan"
+                          : "bg-cyber-yellow/20 text-cyber-yellow"
+                        : "text-ink-muted hover:text-ink"
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[11px] text-ink-muted">
+                {visibility === "PUBLIC"
+                  ? "Anyone can browse and inspect this deck."
+                  : "Only you can see this deck."}
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="cyber-glow-orange mt-2 w-full cursor-pointer rounded-lg bg-cyber-orange px-4 py-2.5 text-sm font-semibold text-void transition-all hover:brightness-110 disabled:opacity-60"
+            >
+              {submitting ? "Creating..." : "Create deck"}
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}

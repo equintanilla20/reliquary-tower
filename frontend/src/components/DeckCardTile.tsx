@@ -60,6 +60,11 @@ export function DeckCardTile({ deck }: DeckCardTileProps) {
             >
               {formatDeckFormatLabel(deck.format)}
             </span>
+            {deck.visibility === "PRIVATE" && (
+              <span className="rounded-md border border-cyber-yellow/70 bg-cyber-yellow/15 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-[0.14em] text-cyber-yellow uppercase backdrop-blur-sm">
+                Private
+              </span>
+            )}
           </div>
 
           {colorIdentity.length > 0 && (
