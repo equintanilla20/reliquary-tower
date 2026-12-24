@@ -1,0 +1,183 @@
+import { expect, test } from "@playwright/test";
+import { MockReliquaryBackend } from "./mock-graphql";
+
+test.describe("Reliquary Tower E2E Flows", () => {
+  test("guest browses public decks even with stale JWT, searches omnibar, inspects card printings & recent decks", async ({
+    page,
+  }) => {
+    const backend = new MockReliquaryBackend();
+    await backend.attach(page);
+
+    // Pre-seed an expired JWT to verify public browsing is never blocked by stale tokens
+    await page.addInitScript(() => {
+      window.localStorage.setItem("reliquary_tower_jwt", "expired-stale-token");
+    });
+
+    await page.goto("/");
+
+    // Public decks load sorted newest-first without signing in
+    await expect(page.getByText("Sol Ring Ramp")).toBeVisible();
+    await expect(page.getByText("Mono Red Standard")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Collection" })).toHaveCount(0);
+
+    // Format filter works
+    await page.getByRole("button", { name: "Standard" }).click();
+    await expect(page.getByText("Mono Red Standard")).toBeVisible();
+    await expect(page.getByText("Sol Ring Ramp")).toHaveCount(0);
+
+    // Unified omnibar shows Decks, Users, and Cards
+    const omnibar = page.getByRole("combobox", {
+      name: /search decks, users, or cards/i,
+    });
+    await omnibar.fill("sol");
+
+    await expect(page.getByText("Decks (1)")).toBeVisible();
+    await expect(page.getByText("Users (1)")).toBeVisible();
+    await expect(page.getByText("Cards (1)")).toBeVisible();
+
+    // Click card -> Card Detail -> Printings Picker -> Recent Public Deck
+    await page.getByRole("link", { name: /sol ring.*artifact/i }).click();
+    await expect(page).toHaveURL(/\/cards\/103$/);
+    await expect(
+      page.getByRole("heading", { name: "Sol Ring", exact: true })
+    ).toBeVisible();
+    await expect(page.getByText("Printings (2)")).toBeVisible();
+
+    // Switch to Alpha printing
+    await page.getByRole("link", { name: /lea/i }).click();
+    await expect(page).toHaveURL(/\/cards\/104$/);
+
+    // Recent Public Decks section shows Sol Ring Ramp regardless of printing
+    const recentDecks = page.getByRole("region", {
+      name: "Recent public decks featuring this card",
+    });
+    await expect(recentDecks.getByText("Sol Ring Ramp")).toBeVisible();
+    await recentDecks.getByRole("link", { name: /sol ring ramp/i }).click();
+    await expect(page).toHaveURL(/\/decks\/2$/);
+    await expect(
+      page.getByRole("region", { name: "Commander showcase" })
+    ).toContainText("Giada, Font of Hope");
+  });
+
+  test("user signs up via foreground modal, persists session across reload, and manages foil inventory", async ({
+    page,
+  }) => {
+    const backend = new MockReliquaryBackend();
+    await backend.attach(page);
+
+    await page.goto("/");
+
+    // Open foreground Sign up modal
+    await page.getByRole("button", { name: "Sign up" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByLabel("USERNAME").fill("cyber_mage");
+    await dialog.getByLabel("EMAIL").fill("cyber@example.com");
+    await dialog.getByLabel("PASSWORD").fill("planeswalker123");
+    await dialog.getByRole("button", { name: "Create account" }).click();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Collection" })).toBeVisible();
+
+    // Reload and verify session persists
+    await page.reload();
+    await expect(page.getByRole("link", { name: "Collection" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "cyber_mage" })).toBeVisible();
+
+    // Navigate to Collection -> Cards tab -> add 2x Foil Sol Ring -> increment to 3
+    await page.getByRole("link", { name: "Collection" }).click();
+    await expect(page).toHaveURL(/\/collection$/);
+
+    await page.getByRole("tab", { name: "Cards" }).click();
+    await page.getByLabel("Inventory quantity to add").fill("2");
+    await page.getByRole("button", { name: "Non-foil" }).first().click();
+    await page.getByLabel("Search cards to add to inventory").fill("sol");
+    await page.getByRole("button", { name: /sol ring.*cmd/i }).click();
+
+    const inventoryRow = page.getByRole("listitem").filter({ hasText: "Sol Ring" });
+    await expect(inventoryRow.getByText("Foil", { exact: true })).toBeVisible();
+    await expect(inventoryRow.getByText("2", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "Increase Sol Ring quantity" }).click();
+    await expect(inventoryRow.getByText("3", { exact: true })).toBeVisible();
+  });
+
+  test("owner builds private commander deck, verifies hidden from another user, then publishes", async ({
+    browser,
+  }) => {
+    const backend = new MockReliquaryBackend();
+
+    const ownerContext = await browser.newContext();
+    const viewerContext = await browser.newContext();
+    await backend.attach(ownerContext);
+    await backend.attach(viewerContext);
+
+    const ownerPage = await ownerContext.newPage();
+    const viewerPage = await viewerContext.newPage();
+
+    // Owner logs in via foreground modal
+    await ownerPage.goto("/");
+    await ownerPage.getByRole("button", { name: "Log in" }).click();
+    const dialog = ownerPage.getByRole("dialog");
+    await dialog.getByLabel("USERNAME OR EMAIL").fill("sol_architect");
+    await dialog.getByLabel("PASSWORD").fill("password123");
+    await dialog.locator('button[type="submit"]').click();
+    await expect(dialog).toHaveCount(0);
+
+    // Create a PRIVATE Commander deck in Collection
+    await ownerPage.getByRole("link", { name: "Collection" }).click();
+    await ownerPage.getByRole("button", { name: "+ New Deck" }).click();
+    const createDialog = ownerPage.getByRole("dialog");
+    await createDialog.getByLabel("DECK NAME").fill("Secret Angels");
+    await createDialog.getByRole("button", { name: "PRIVATE" }).click();
+    await createDialog.getByRole("button", { name: "Create deck" }).click();
+
+    await expect(ownerPage).toHaveURL(/\/decks\/\d+$/);
+    const deckUrl = ownerPage.url();
+
+    // Add Giada as Commander and Sol Ring + Plains to Mainboard
+    await ownerPage.getByLabel("Target zone").selectOption("COMMANDER");
+    await ownerPage.getByLabel("Add card to deck").fill("giada");
+    await ownerPage.getByRole("button", { name: /giada, font of hope/i }).click();
+    await expect(
+      ownerPage.getByRole("region", { name: "Commander showcase" })
+    ).toContainText("Giada, Font of Hope");
+
+    await ownerPage.getByLabel("Target zone").selectOption("MAINBOARD");
+    await ownerPage.getByLabel("Add card to deck").fill("sol");
+    await ownerPage.getByRole("button", { name: /sol ring/i }).click();
+    await expect(
+      ownerPage.getByRole("heading", { name: "Artifacts" })
+    ).toBeVisible();
+
+    await ownerPage.getByLabel("Add card to deck").fill("plains");
+    await ownerPage.getByRole("button", { name: /plains/i }).click();
+    await expect(ownerPage.getByRole("heading", { name: "Lands" })).toBeVisible();
+
+    // Another user cannot view the PRIVATE deck directly
+    await viewerPage.goto(deckUrl);
+    await expect(
+      viewerPage.getByText("This deck does not exist or is private")
+    ).toBeVisible();
+
+    // Owner publishes deck to PUBLIC via Settings
+    await ownerPage.getByRole("button", { name: "Settings" }).click();
+    const settingsDialog = ownerPage.getByRole("dialog", { name: "Deck settings" });
+    await settingsDialog.getByRole("button", { name: "PUBLIC" }).click();
+    await settingsDialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(settingsDialog).toHaveCount(0);
+
+    // Viewer reloads and now sees the deck and its Commander showcase
+    await viewerPage.reload();
+    await expect(
+      viewerPage.getByRole("heading", { name: "Secret Angels" })
+    ).toBeVisible();
+    await expect(
+      viewerPage.getByRole("region", { name: "Commander showcase" })
+    ).toContainText("Giada, Font of Hope");
+
+    await ownerContext.close();
+    await viewerContext.close();
+  });
+});

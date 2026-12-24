@@ -91,12 +91,13 @@ export function OwnerToolbar({ onAddCard }: OwnerToolbarProps) {
   }, [trimmed]);
 
   const handleSelectCard = async (card: QuickSearchCard) => {
+    const submittedQuery = query;
     setAddingCardId(card.cardId);
     setError(null);
     try {
       await onAddCard(card.cardId, quantity, zone);
-      setQuery("");
-      setResults([]);
+      setQuery((current) => (current === submittedQuery ? "" : current));
+      setResults((current) => (query === submittedQuery ? [] : current));
       setIsOpen(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not add card.");
