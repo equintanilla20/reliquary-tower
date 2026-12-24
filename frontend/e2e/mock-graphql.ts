@@ -1,0 +1,665 @@
+import type { BrowserContext, Page, Route } from "@playwright/test";
+import type {
+  Card,
+  Deck,
+  DeckCard,
+  DeckFormat,
+  DeckVisibility,
+  DeckZone,
+  User,
+  UserInventory,
+} from "../src/lib/api-types";
+
+interface StoredUser extends User {
+  password: string;
+}
+
+const CATALOG: Card[] = [
+  {
+    cardId: "101",
+    scryfallId: "uuid-giada",
+    cardName: "Giada, Font of Hope",
+    cardRarity: "rare",
+    cardType: "Legendary Creature — Angel",
+    cmc: 2,
+    cardColors: "W",
+    cardColorIdentity: "W",
+    cardSet: "snc",
+    cardSetName: "Streets of New Capenna",
+    cardKeywords: "Flying,Vigilance",
+    cardText: "Flying, vigilance\nEach other Angel you control enters with an additional +1/+1 counter on it.",
+    legalities: [
+      { format: "commander", status: "legal" },
+      { format: "standard", status: "not_legal" },
+      { format: "pioneer", status: "legal" },
+      { format: "modern", status: "legal" },
+    ],
+    artist: "Scott M. Fischer",
+    imageUriSmall: null,
+    imageUriNormal: null,
+    imageUriLarge: null,
+    imageUriPng: null,
+    artCropUri: null,
+    borderCropUri: null,
+  },
+  {
+    cardId: "102",
+    scryfallId: "uuid-lyra",
+    cardName: "Lyra Dawnbringer",
+    cardRarity: "mythic",
+    cardType: "Legendary Creature — Angel",
+    cmc: 5,
+    cardColors: "W",
+    cardColorIdentity: "W",
+    cardSet: "dom",
+    cardSetName: "Dominaria",
+    cardKeywords: "Flying,First strike,Lifelink",
+    cardText: "Flying, first strike, lifelink\nOther Angels you control get +1/+1 and have lifelink.",
+    legalities: [
+      { format: "commander", status: "legal" },
+      { format: "standard", status: "not_legal" },
+      { format: "modern", status: "legal" },
+    ],
+    artist: "Chris Rahn",
+    imageUriSmall: null,
+    imageUriNormal: null,
+    imageUriLarge: null,
+    imageUriPng: null,
+    artCropUri: null,
+    borderCropUri: null,
+  },
+  {
+    cardId: "103",
+    scryfallId: "uuid-sol-cmd",
+    cardName: "Sol Ring",
+    cardRarity: "uncommon",
+    cardType: "Artifact",
+    cmc: 1,
+    cardColors: null,
+    cardColorIdentity: null,
+    cardSet: "cmd",
+    cardSetName: "Commander",
+    cardKeywords: null,
+    cardText: "{T}: Add {C}{C}.",
+    legalities: [
+      { format: "commander", status: "legal" },
+      { format: "standard", status: "not_legal" },
+      { format: "vintage", status: "restricted" },
+    ],
+    artist: "Mike Bierek",
+    imageUriSmall: null,
+    imageUriNormal: null,
+    imageUriLarge: null,
+    imageUriPng: null,
+    artCropUri: null,
+    borderCropUri: null,
+  },
+  {
+    cardId: "104",
+    scryfallId: "uuid-sol-lea",
+    cardName: "Sol Ring",
+    cardRarity: "uncommon",
+    cardType: "Artifact",
+    cmc: 1,
+    cardColors: null,
+    cardColorIdentity: null,
+    cardSet: "lea",
+    cardSetName: "Limited Edition Alpha",
+    cardKeywords: null,
+    cardText: "{T}: Add {C}{C}.",
+    legalities: [
+      { format: "commander", status: "legal" },
+      { format: "standard", status: "not_legal" },
+      { format: "vintage", status: "restricted" },
+    ],
+    artist: "Mark Tedin",
+    imageUriSmall: null,
+    imageUriNormal: null,
+    imageUriLarge: null,
+    imageUriPng: null,
+    artCropUri: null,
+    borderCropUri: null,
+  },
+  {
+    cardId: "105",
+    scryfallId: "uuid-plains",
+    cardName: "Plains",
+    cardRarity: "common",
+    cardType: "Basic Land — Plains",
+    cmc: 0,
+    cardColors: null,
+    cardColorIdentity: "W",
+    cardSet: "fdn",
+    cardSetName: "Foundations",
+    cardKeywords: null,
+    cardText: "({T}: Add {W}.)",
+    legalities: [
+      { format: "commander", status: "legal" },
+      { format: "standard", status: "legal" },
+    ],
+    artist: "Alayna Danner",
+    imageUriSmall: null,
+    imageUriNormal: null,
+    imageUriLarge: null,
+    imageUriPng: null,
+    artCropUri: null,
+    borderCropUri: null,
+  },
+];
+
+function findCard(cardId: string): Card {
+  const found = CATALOG.find((c) => c.cardId === String(cardId));
+  if (!found) {
+    throw new Error(`Card ${cardId} not found`);
+  }
+  return found;
+}
+
+export class MockReliquaryBackend {
+  private nextUserId = 10;
+  private nextDeckId = 20;
+  private users: StoredUser[] = [
+    {
+      id: "1",
+      username: "sol_architect",
+      email: "sol@example.com",
+      role: "ROLE_USER",
+      password: "password123",
+    },
+    {
+      id: "2",
+      username: "chandra_burn",
+      email: "chandra@example.com",
+      role: "ROLE_USER",
+      password: "password123",
+    },
+  ];
+
+  private decks: Deck[] = [
+    {
+      deckId: "1",
+      deckName: "Mono Red Standard",
+      format: "STANDARD",
+      visibility: "PUBLIC",
+      username: "chandra_burn",
+      createdAt: "2026-12-20T10:00:00Z",
+      updatedAt: "2026-12-20T10:00:00Z",
+      notes: "Fast red aggro",
+      cards: [{ cardId: "105", quantity: 4, zone: "MAINBOARD", card: findCard("105") }],
+    },
+    {
+      deckId: "2",
+      deckName: "Sol Ring Ramp",
+      format: "COMMANDER",
+      visibility: "PUBLIC",
+      username: "sol_architect",
+      createdAt: "2026-12-22T12:00:00Z",
+      updatedAt: "2026-12-22T12:00:00Z",
+      notes: "Big mana artifacts",
+      cards: [
+        { cardId: "101", quantity: 1, zone: "COMMANDER", card: findCard("101") },
+        { cardId: "103", quantity: 1, zone: "MAINBOARD", card: findCard("103") },
+        { cardId: "105", quantity: 35, zone: "MAINBOARD", card: findCard("105") },
+      ],
+    },
+  ];
+
+  private inventory: UserInventory[] = [];
+
+  private resolveUser(authHeader: string | undefined): StoredUser | null | "EXPIRED" {
+    if (!authHeader) return null;
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (token === "expired-stale-token") {
+      return "EXPIRED";
+    }
+    const match = token.match(/^mock-jwt-user-(\d+)$/);
+    if (!match) return "EXPIRED";
+    return this.users.find((u) => u.id === match[1]) ?? "EXPIRED";
+  }
+
+  private canViewDeck(deck: Deck, viewer: StoredUser | null): boolean {
+    if (deck.visibility === "PUBLIC") return true;
+    return Boolean(viewer && viewer.username === deck.username);
+  }
+
+  private buildStats(deck: Deck) {
+    const countZone = (z: DeckZone) =>
+      deck.cards.filter((c) => c.zone === z).reduce((s, c) => s + c.quantity, 0);
+    const nonLands = deck.cards.filter(
+      (c) =>
+        (c.zone === "MAINBOARD" || c.zone === "COMMANDER") &&
+        !(c.card.cardType ?? "").toLowerCase().includes("land")
+    );
+    const nonLandTotal = nonLands.reduce((s, c) => s + c.quantity, 0);
+    const weighted = nonLands.reduce(
+      (s, c) => s + (c.card.cmc ?? 0) * c.quantity,
+      0
+    );
+    return {
+      mainboardCount: countZone("MAINBOARD"),
+      sideboardCount: countZone("SIDEBOARD"),
+      commanderCount: countZone("COMMANDER"),
+      maybeboardCount: countZone("MAYBEBOARD"),
+      averageCmc: nonLandTotal > 0 ? Number((weighted / nonLandTotal).toFixed(2)) : 0,
+      manaCurve: nonLandTotal > 0 ? [{ cmc: 1, count: nonLandTotal }] : [],
+      colorDistribution: [{ color: "W", count: nonLandTotal }],
+      typeBreakdown: [{ type: "Creature", count: nonLandTotal }],
+    };
+  }
+
+  async attach(target: Page | BrowserContext): Promise<void> {
+    await target.route("**/graphql", (route) => this.handleRoute(route));
+  }
+
+  private async handleRoute(route: Route): Promise<void> {
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204 });
+      return;
+    }
+
+    const viewer = this.resolveUser(route.request().headers()["authorization"]);
+    if (viewer === "EXPIRED") {
+      await route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Unauthorized" }),
+      });
+      return;
+    }
+
+    const payload = route.request().postDataJSON() as {
+      query: string;
+      variables?: Record<string, unknown>;
+    };
+    const query = payload.query ?? "";
+    const vars = payload.variables ?? {};
+
+    const respond = async (data: Record<string, unknown>) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data }),
+      });
+    };
+
+    const respondError = async (message: string, classification: string) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: null,
+          errors: [{ message, extensions: { classification } }],
+        }),
+      });
+    };
+
+    // Auth mutations & me
+    if (query.includes("mutation RegisterUser")) {
+      const input = vars.input as {
+        username: string;
+        email: string;
+        password: string;
+      };
+      if (this.users.some((u) => u.username === input.username)) {
+        return respondError("Username already taken", "BAD_REQUEST");
+      }
+      const created: StoredUser = {
+        id: String(++this.nextUserId),
+        username: input.username,
+        email: input.email,
+        role: "ROLE_USER",
+        password: input.password,
+      };
+      this.users.push(created);
+      return respond({
+        registerUser: {
+          token: `mock-jwt-user-${created.id}`,
+          tokenType: "Bearer",
+          expiresIn: 86400,
+          user: {
+            id: created.id,
+            username: created.username,
+            email: created.email,
+            role: created.role,
+          },
+        },
+      });
+    }
+
+    if (query.includes("mutation Login")) {
+      const input = vars.input as { usernameOrEmail: string; password: string };
+      const found = this.users.find(
+        (u) =>
+          (u.username === input.usernameOrEmail ||
+            u.email === input.usernameOrEmail) &&
+          u.password === input.password
+      );
+      if (!found) {
+        return respondError("Invalid username or password", "UNAUTHORIZED");
+      }
+      return respond({
+        login: {
+          token: `mock-jwt-user-${found.id}`,
+          tokenType: "Bearer",
+          expiresIn: 86400,
+          user: {
+            id: found.id,
+            username: found.username,
+            email: found.email,
+            role: found.role,
+          },
+        },
+      });
+    }
+
+    if (query.includes("query Me")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      return respond({
+        me: {
+          id: viewer.id,
+          username: viewer.username,
+          email: viewer.email,
+          role: viewer.role,
+        },
+      });
+    }
+
+    // Omnibar
+    if (query.includes("query OmnibarSearch")) {
+      const q = String(vars.query ?? "").toLowerCase();
+      const matchingDecks = this.decks
+        .filter(
+          (d) =>
+            d.visibility === "PUBLIC" && d.deckName.toLowerCase().includes(q)
+        )
+        .sort((a, b) => Number(b.deckId) - Number(a.deckId));
+      const matchingUsers = this.users
+        .filter((u) => u.username.toLowerCase().includes(q))
+        .map((u) => ({ id: u.id, username: u.username }));
+      const seenCardNames = new Set<string>();
+      const matchingCards = CATALOG.filter((c) => {
+        if (!c.cardName.toLowerCase().includes(q)) return false;
+        const key = c.cardName.toLowerCase();
+        if (seenCardNames.has(key)) return false;
+        seenCardNames.add(key);
+        return true;
+      });
+      return respond({
+        decks: matchingDecks,
+        users: matchingUsers,
+        cards: matchingCards,
+      });
+    }
+
+    // Public decks browser
+    if (query.includes("query PublicDecks")) {
+      const format = vars.format as DeckFormat | null | undefined;
+      const q = String(vars.query ?? "").toLowerCase();
+      const filtered = this.decks
+        .filter((d) => d.visibility === "PUBLIC")
+        .filter((d) => (!format ? true : d.format === format))
+        .filter((d) => (!q ? true : d.deckName.toLowerCase().includes(q)))
+        .sort((a, b) => Number(b.deckId) - Number(a.deckId));
+      return respond({ publicDecks: filtered });
+    }
+
+    // Card detail & printings & recent decks
+    if (query.includes("query CardById")) {
+      const card =
+        CATALOG.find((c) => c.cardId === String(vars.cardId)) ?? null;
+      return respond({ cardByCardId: card });
+    }
+
+    if (query.includes("query CardPrintingsAndDecks")) {
+      const name = String(vars.cardName ?? "").toLowerCase();
+      const printings = CATALOG.filter(
+        (c) => c.cardName.toLowerCase() === name
+      );
+      const decks = this.decks
+        .filter(
+          (d) =>
+            d.visibility === "PUBLIC" &&
+            d.cards.some((dc) => dc.card.cardName.toLowerCase() === name)
+        )
+        .sort((a, b) => Number(b.deckId) - Number(a.deckId));
+      return respond({
+        cardPrintings: printings,
+        publicDecksContainingCard: decks,
+      });
+    }
+
+    // Quick card searches
+    if (query.includes("query QuickCardSearch")) {
+      const filter = (vars.filter ?? {}) as { cardName?: string };
+      const q = (filter.cardName ?? "").toLowerCase();
+      const seen = new Set<string>();
+      const cards = CATALOG.filter((c) => {
+        if (!c.cardName.toLowerCase().includes(q)) return false;
+        const key = c.cardName.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      return respond({ searchCards: cards });
+    }
+
+    if (query.includes("query InventoryCardSearch")) {
+      const q = String(vars.cardName ?? "").toLowerCase();
+      const cards = CATALOG.filter((c) =>
+        c.cardName.toLowerCase().includes(q)
+      );
+      return respond({ searchCardsByName: cards });
+    }
+
+    // Collection & profile
+    if (query.includes("query CollectionBundle")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      return respond({
+        myDecks: this.decks.filter((d) => d.username === viewer.username),
+        myInventory: this.inventory.filter((i) => i.userId === viewer.id),
+      });
+    }
+
+    if (query.includes("query MyDeckSummaries")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      return respond({
+        myDecks: this.decks
+          .filter((d) => d.username === viewer.username)
+          .map((d) => ({
+            deckId: d.deckId,
+            deckName: d.deckName,
+            format: d.format,
+          })),
+      });
+    }
+
+    if (query.includes("query AllDecksForUser")) {
+      const username = String(vars.username ?? "");
+      const visible = this.decks.filter(
+        (d) => d.username === username && this.canViewDeck(d, viewer)
+      );
+      return respond({ allDecksForUser: visible });
+    }
+
+    // Deck detail bundle & ownership
+    if (query.includes("query DeckDetailBundle")) {
+      const deck = this.decks.find((d) => d.deckId === String(vars.deckId));
+      if (!deck || !this.canViewDeck(deck, viewer)) {
+        return respondError(`Deck with ID ${vars.deckId} not found`, "NOT_FOUND");
+      }
+      const stats = this.buildStats(deck);
+      return respond({
+        deckById: deck,
+        validateDeck: {
+          valid: true,
+          format: deck.format,
+          mainboardCount: stats.mainboardCount,
+          sideboardCount: stats.sideboardCount,
+          commanderCount: stats.commanderCount,
+          maybeboardCount: stats.maybeboardCount,
+          violations: [],
+        },
+        deckStats: stats,
+      });
+    }
+
+    if (query.includes("query DeckOwnership")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      const deck = this.decks.find((d) => d.deckId === String(vars.deckId));
+      if (!deck || !this.canViewDeck(deck, viewer)) {
+        return respondError("Deck not found", "NOT_FOUND");
+      }
+      const playable = deck.cards.filter((c) => c.zone !== "MAYBEBOARD");
+      const totalNeeded = playable.reduce((s, c) => s + c.quantity, 0);
+      return respond({
+        deckOwnership: {
+          totalNeeded,
+          totalOwned: 0,
+          totalMissing: totalNeeded,
+          completionPercent: totalNeeded === 0 ? 100 : 0,
+          cards: playable.map((c) => ({
+            cardId: c.cardId,
+            cardName: c.card.cardName,
+            zone: c.zone,
+            needed: c.quantity,
+            ownedAnyPrinting: 0,
+            ownedExactPrinting: 0,
+            missing: c.quantity,
+          })),
+        },
+      });
+    }
+
+    // Deck mutations
+    if (query.includes("mutation CreateDeck")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      const created: Deck = {
+        deckId: String(++this.nextDeckId),
+        deckName: String(vars.deckName),
+        format: (vars.format as DeckFormat) ?? "CASUAL",
+        visibility: (vars.visibility as DeckVisibility) ?? "PUBLIC",
+        username: viewer.username,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        notes: null,
+        cards: [],
+      };
+      this.decks.push(created);
+      return respond({ createDeck: created });
+    }
+
+    if (query.includes("mutation AddCardToDeck")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      const deck = this.decks.find((d) => d.deckId === String(vars.deckId));
+      if (!deck) return respondError("Deck not found", "NOT_FOUND");
+      if (deck.username !== viewer.username) {
+        return respondError("Unauthorized access", "FORBIDDEN");
+      }
+      const card = findCard(String(vars.cardId));
+      const zone = (vars.zone as DeckZone) ?? "MAINBOARD";
+      const qty = Number(vars.quantity ?? 1);
+      const existing = deck.cards.find(
+        (c) => c.cardId === card.cardId && c.zone === zone
+      );
+      if (existing) {
+        existing.quantity += qty;
+      } else {
+        const entry: DeckCard = {
+          cardId: card.cardId,
+          quantity: qty,
+          zone,
+          card,
+        };
+        deck.cards.push(entry);
+      }
+      return respond({ addCardToDeck: { deckId: deck.deckId } });
+    }
+
+    if (query.includes("mutation UpdateDeck")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      const deck = this.decks.find((d) => d.deckId === String(vars.deckId));
+      if (!deck) return respondError("Deck not found", "NOT_FOUND");
+      if (deck.username !== viewer.username) {
+        return respondError("Unauthorized access", "FORBIDDEN");
+      }
+      deck.deckName = String(vars.deckName);
+      if (vars.format) deck.format = vars.format as DeckFormat;
+      if (vars.visibility) deck.visibility = vars.visibility as DeckVisibility;
+      if (vars.notes !== undefined) deck.notes = String(vars.notes ?? "");
+      return respond({
+        updateDeck: {
+          deckId: deck.deckId,
+          deckName: deck.deckName,
+          format: deck.format,
+          notes: deck.notes,
+          visibility: deck.visibility,
+        },
+      });
+    }
+
+    // Inventory mutations
+    if (query.includes("mutation AddCardToInventory")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      const card = findCard(String(vars.cardId));
+      const qty = Number(vars.quantity ?? 1);
+      const isFoil = Boolean(vars.isFoil);
+      let row = this.inventory.find(
+        (i) =>
+          i.userId === viewer.id &&
+          i.cardId === card.cardId &&
+          i.isFoil === isFoil
+      );
+      if (row) {
+        row.quantity += qty;
+      } else {
+        row = {
+          userId: viewer.id,
+          cardId: card.cardId,
+          quantity: qty,
+          isFoil,
+          card,
+        };
+        this.inventory.push(row);
+      }
+      return respond({
+        addCardToInventory: {
+          userId: row.userId,
+          cardId: row.cardId,
+          quantity: row.quantity,
+          isFoil: row.isFoil,
+        },
+      });
+    }
+
+    if (query.includes("mutation UpdateInventoryQuantity")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      const cardId = String(vars.cardId);
+      const qty = Number(vars.quantity ?? 0);
+      const isFoil = Boolean(vars.isFoil);
+      const idx = this.inventory.findIndex(
+        (i) =>
+          i.userId === viewer.id &&
+          i.cardId === cardId &&
+          i.isFoil === isFoil
+      );
+      if (qty <= 0) {
+        if (idx >= 0) this.inventory.splice(idx, 1);
+        return respond({ updateInventoryQuantity: null });
+      }
+      if (idx >= 0) {
+        this.inventory[idx].quantity = qty;
+        return respond({
+          updateInventoryQuantity: {
+            userId: viewer.id,
+            cardId,
+            quantity: qty,
+            isFoil,
+          },
+        });
+      }
+      return respond({ updateInventoryQuantity: null });
+    }
+
+    return respondError(`Unhandled mock GraphQL operation`, "INTERNAL_ERROR");
+  }
+}

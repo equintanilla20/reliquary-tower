@@ -108,11 +108,14 @@ export function CollectionCardsTab({
   }, [trimmedSearch]);
 
   const handleQuickAdd = async (card: InventorySearchCard) => {
+    const submittedSearch = searchQuery;
     setAddingId(card.cardId);
     setSearchError(null);
     try {
       await onAddCard(card.cardId, addQuantity, addFoil);
-      setSearchQuery("");
+      setSearchQuery((current) =>
+        current === submittedSearch ? "" : current
+      );
       setSearchResults([]);
       setDropdownOpen(false);
     } catch (err) {
