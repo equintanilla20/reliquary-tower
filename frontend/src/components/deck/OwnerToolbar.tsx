@@ -66,7 +66,7 @@ export function OwnerToolbar({ onAddCard }: OwnerToolbarProps) {
         const data = await graphqlRequest<{ searchCards: QuickSearchCard[] }>(
           QUICK_CARD_SEARCH_QUERY,
           { filter: { cardName: trimmed } },
-          { skipUnauthorizedHandler: true }
+          { token: null, skipUnauthorizedHandler: true }
         );
         if (seqRef.current === seq) {
           setResults(data.searchCards);

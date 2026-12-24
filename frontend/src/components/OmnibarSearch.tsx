@@ -75,7 +75,7 @@ export function OmnibarSearch() {
             query: trimmedQuery,
             cardFilter: { cardName: trimmedQuery },
           },
-          { skipUnauthorizedHandler: true }
+          { token: null, skipUnauthorizedHandler: true }
         );
         if (requestSeqRef.current === seq) {
           setResults(data);

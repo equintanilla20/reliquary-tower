@@ -100,7 +100,7 @@ describe("PublicDeckBrowser", () => {
     expect(mockGraphqlRequest).toHaveBeenLastCalledWith(
       expect.any(String),
       { format: "STANDARD", page: 0, size: 12 },
-      { skipUnauthorizedHandler: true }
+      { token: null, skipUnauthorizedHandler: true }
     );
   });
 

@@ -32,7 +32,7 @@ export function UserProfileView({ username }: UserProfileViewProps) {
       const data = await graphqlRequest<{ allDecksForUser: BrowserDeck[] }>(
         USER_PUBLIC_DECKS_QUERY,
         { username },
-        { skipUnauthorizedHandler: true }
+        { skipUnauthorizedHandler: true, retryAnonymousOn401: true }
       );
       setDecks(data.allDecksForUser);
     } catch (err) {

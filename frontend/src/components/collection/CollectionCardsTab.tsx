@@ -83,7 +83,7 @@ export function CollectionCardsTab({
         }>(
           INVENTORY_CARD_SEARCH_QUERY,
           { cardName: trimmedSearch },
-          { skipUnauthorizedHandler: true }
+          { token: null, skipUnauthorizedHandler: true }
         );
         if (seqRef.current === seq) {
           setSearchResults(data.searchCardsByName);

@@ -117,6 +117,28 @@ describe("graphql-client helpers", () => {
     unsubscribe();
   });
 
+  it("clears stale JWT and retries anonymously when retryAnonymousOn401 is enabled", async () => {
+    setStoredToken("stale-jwt");
+    const clientError = new ClientError(
+      { status: 401, headers: new Headers() },
+      { query: "query { deckById(deckId: 1) { deckId } }" }
+    );
+    const requestSpy = vi
+      .spyOn(GraphQLClient.prototype, "request")
+      .mockRejectedValueOnce(clientError)
+      .mockResolvedValueOnce({ deckById: { deckId: "1" } });
+
+    const data = await graphqlRequest<{ deckById: { deckId: string } }>(
+      "query { deckById(deckId: 1) { deckId } }",
+      undefined,
+      { skipUnauthorizedHandler: true, retryAnonymousOn401: true }
+    );
+
+    expect(data).toEqual({ deckById: { deckId: "1" } });
+    expect(getStoredToken()).toBeNull();
+    expect(requestSpy).toHaveBeenCalledTimes(2);
+  });
+
   it("populates details array for BAD_REQUEST validation failures", async () => {
     const clientError = new ClientError(
       {
