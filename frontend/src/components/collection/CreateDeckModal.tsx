@@ -1,8 +1,15 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { DeckFormat, DeckVisibility } from "@/lib/api-types";
-import { ApiError } from "@/lib/graphql-client";
+import { parseColorCodes } from "@/lib/deck-helpers";
+import {
+  COMMANDER_SEARCH_QUERY,
+  type QuickSearchCard,
+} from "@/lib/deck-queries";
+import { ApiError, graphqlRequest } from "@/lib/graphql-client";
+import { ManaPips } from "@/components/ManaPips";
 
 interface CreateDeckModalProps {
   open: boolean;
@@ -11,6 +18,7 @@ interface CreateDeckModalProps {
     deckName: string;
     format: DeckFormat;
     visibility: DeckVisibility;
+    commanderCardId?: string;
   }) => Promise<void>;
 }
 
@@ -22,15 +30,30 @@ export function CreateDeckModal({
   const [deckName, setDeckName] = useState("");
   const [format, setFormat] = useState<DeckFormat>("COMMANDER");
   const [visibility, setVisibility] = useState<DeckVisibility>("PUBLIC");
+  const [commanderQuery, setCommanderQuery] = useState("");
+  const [commanderResults, setCommanderResults] = useState<QuickSearchCard[]>(
+    []
+  );
+  const [searchingCommander, setSearchingCommander] = useState(false);
+  const [selectedCommander, setSelectedCommander] =
+    useState<QuickSearchCard | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
   const inputRef = useRef<HTMLInputElement>(null);
+  const seqRef = useRef(0);
+
+  const trimmedCommanderQuery = commanderQuery.trim();
 
   useEffect(() => {
     if (!open) return;
     setDeckName("");
     setFormat("COMMANDER");
     setVisibility("PUBLIC");
+    setCommanderQuery("");
+    setCommanderResults([]);
+    setSelectedCommander(null);
+    setSubmitting(false);
     setError(null);
     inputRef.current?.focus();
 
@@ -40,6 +63,54 @@ export function CreateDeckModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
+
+  useEffect(() => {
+    if (format !== "COMMANDER") {
+      setSelectedCommander(null);
+      setCommanderQuery("");
+      setCommanderResults([]);
+      return;
+    }
+    if (selectedCommander || trimmedCommanderQuery.length < 2) {
+      seqRef.current += 1;
+      setCommanderResults([]);
+      setSearchingCommander(false);
+      return;
+    }
+
+    const seq = ++seqRef.current;
+    setSearchingCommander(true);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const data = await graphqlRequest<{ searchCards: QuickSearchCard[] }>(
+          COMMANDER_SEARCH_QUERY,
+          {
+            filter: {
+              cardName: trimmedCommanderQuery,
+              cardType: "Legendary",
+              format: "commander",
+              status: "legal",
+            },
+          },
+          { token: null, skipUnauthorizedHandler: true }
+        );
+        if (seqRef.current === seq) {
+          setCommanderResults(data.searchCards);
+        }
+      } catch {
+        if (seqRef.current === seq) {
+          setCommanderResults([]);
+        }
+      } finally {
+        if (seqRef.current === seq) {
+          setSearchingCommander(false);
+        }
+      }
+    }, 220);
+
+    return () => window.clearTimeout(timer);
+  }, [format, selectedCommander, trimmedCommanderQuery]);
 
   if (!open) return null;
 
@@ -54,9 +125,19 @@ export function CreateDeckModal({
     setSubmitting(true);
     setError(null);
     try {
-      await onCreate({ deckName: trimmed, format, visibility });
+      await onCreate({
+        deckName: trimmed,
+        format,
+        visibility,
+        commanderCardId:
+          format === "COMMANDER" && selectedCommander
+            ? selectedCommander.cardId
+            : undefined,
+      });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not create deck.");
+      setError(
+        err instanceof ApiError ? err.message : "Could not create deck."
+      );
       setSubmitting(false);
     }
   };
@@ -71,7 +152,7 @@ export function CreateDeckModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="cyber-panel w-full max-w-md overflow-hidden rounded-xl shadow-2xl">
+      <div className="cyber-panel max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl shadow-2xl">
         <div
           className="h-0.5 w-full bg-gradient-to-r from-cyber-orange via-cyber-cyan to-cyber-blue"
           aria-hidden="true"
@@ -152,6 +233,113 @@ export function CreateDeckModal({
                 </option>
               </select>
             </div>
+
+            {/* Optional Commander Selector (Commander format only) */}
+            {format === "COMMANDER" && (
+              <div>
+                <label
+                  htmlFor="new-deck-commander"
+                  className="mb-1.5 block font-mono text-xs text-ink-muted"
+                >
+                  COMMANDER (OPTIONAL)
+                </label>
+
+                {selectedCommander ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-cyber-orange/70 bg-cyber-orange/10 px-3 py-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="truncate text-sm font-medium text-ink">
+                        {selectedCommander.cardName}
+                      </span>
+                      <ManaPips
+                        colors={parseColorCodes(
+                          selectedCommander.cardColorIdentity ??
+                            selectedCommander.cardColors
+                        )}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Clear selected commander"
+                      onClick={() => {
+                        setSelectedCommander(null);
+                        setCommanderQuery("");
+                      }}
+                      className="cursor-pointer rounded px-1.5 py-0.5 font-mono text-xs text-cyber-orange hover:bg-cyber-orange/20"
+                    >
+                      &times;
+                    </button>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <input
+                      id="new-deck-commander"
+                      type="search"
+                      value={commanderQuery}
+                      onChange={(e) => setCommanderQuery(e.target.value)}
+                      placeholder="Search legendary commander or leave blank..."
+                      className="w-full rounded-lg border border-cyber-indigo bg-void/90 px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/50 focus:border-cyber-cyan focus:outline-none focus:ring-1 focus:ring-cyber-cyan/50"
+                    />
+                    {searchingCommander && (
+                      <span className="absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 animate-spin rounded-full border-2 border-cyber-indigo border-t-cyber-cyan" />
+                    )}
+
+                    {trimmedCommanderQuery.length >= 2 &&
+                      (commanderResults.length > 0 || !searchingCommander) && (
+                        <div className="cyber-panel mt-1.5 max-h-48 overflow-y-auto rounded-lg p-1">
+                          {commanderResults.length === 0 ? (
+                            <p className="px-2.5 py-2 text-xs text-ink-muted">
+                              No matching commander-legal legendary cards.
+                            </p>
+                          ) : (
+                            <ul className="space-y-0.5">
+                              {commanderResults.map((card) => (
+                                <li key={card.cardId}>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedCommander(card);
+                                      setCommanderQuery("");
+                                      setCommanderResults([]);
+                                    }}
+                                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-cyber-indigo/40"
+                                  >
+                                    <div className="flex min-w-0 items-center gap-2">
+                                      <div className="relative h-8 w-6 shrink-0 overflow-hidden rounded border border-cyber-indigo/80 bg-void">
+                                        {card.imageUriSmall ? (
+                                          <Image
+                                            src={card.imageUriSmall}
+                                            alt={card.cardName}
+                                            fill
+                                            sizes="24px"
+                                            className="object-cover"
+                                          />
+                                        ) : null}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="truncate text-xs font-medium text-ink">
+                                          {card.cardName}
+                                        </p>
+                                        <p className="truncate text-[11px] text-ink-muted">
+                                          {card.cardType ?? "Legendary"}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <ManaPips
+                                      colors={parseColorCodes(
+                                        card.cardColorIdentity ?? card.cardColors
+                                      )}
+                                    />
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div>
               <span className="mb-1.5 block font-mono text-xs text-ink-muted">

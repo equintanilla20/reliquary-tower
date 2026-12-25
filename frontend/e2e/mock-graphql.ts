@@ -145,6 +145,32 @@ const CATALOG: Card[] = [
     artCropUri: null,
     borderCropUri: null,
   },
+  {
+    cardId: "106",
+    scryfallId: "uuid-crash-through",
+    cardName: "Crash Through",
+    cardRarity: "common",
+    cardType: "Sorcery",
+    cmc: 1,
+    cardColors: "R",
+    cardColorIdentity: "R",
+    cardSet: "m21",
+    cardSetName: "Core Set 2021",
+    cardKeywords: null,
+    cardText:
+      "Creatures you control gain trample until end of turn.\nDraw a card.",
+    legalities: [
+      { format: "commander", status: "legal" },
+      { format: "standard", status: "not_legal" },
+    ],
+    artist: "Tomasz Jedruszek",
+    imageUriSmall: null,
+    imageUriNormal: null,
+    imageUriLarge: null,
+    imageUriPng: null,
+    artCropUri: null,
+    borderCropUri: null,
+  },
 ];
 
 function findCard(cardId: string): Card {
@@ -428,13 +454,26 @@ export class MockReliquaryBackend {
       });
     }
 
-    // Quick card searches
-    if (query.includes("query QuickCardSearch")) {
-      const filter = (vars.filter ?? {}) as { cardName?: string };
+    // Quick card & commander searches
+    if (
+      query.includes("query QuickCardSearch") ||
+      query.includes("query CommanderSearch")
+    ) {
+      const filter = (vars.filter ?? {}) as {
+        cardName?: string;
+        cardType?: string;
+      };
       const q = (filter.cardName ?? "").toLowerCase();
+      const typeFilter = (filter.cardType ?? "").toLowerCase();
       const seen = new Set<string>();
       const cards = CATALOG.filter((c) => {
         if (!c.cardName.toLowerCase().includes(q)) return false;
+        if (
+          typeFilter &&
+          !(c.cardType ?? "").toLowerCase().includes(typeFilter)
+        ) {
+          return false;
+        }
         const key = c.cardName.toLowerCase();
         if (seen.has(key)) return false;
         seen.add(key);
@@ -573,6 +612,29 @@ export class MockReliquaryBackend {
         deck.cards.push(entry);
       }
       return respond({ addCardToDeck: { deckId: deck.deckId } });
+    }
+
+    if (query.includes("mutation RemoveCardFromDeck")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      const deck = this.decks.find((d) => d.deckId === String(vars.deckId));
+      if (!deck) return respondError("Deck not found", "NOT_FOUND");
+      if (deck.username !== viewer.username) {
+        return respondError("Unauthorized access", "FORBIDDEN");
+      }
+      const zone = (vars.zone as DeckZone) ?? "MAINBOARD";
+      const qty = Number(vars.quantity ?? 1);
+      const idx = deck.cards.findIndex(
+        (c) => c.cardId === String(vars.cardId) && c.zone === zone
+      );
+      if (idx >= 0) {
+        const remaining = deck.cards[idx].quantity - qty;
+        if (remaining > 0) {
+          deck.cards[idx].quantity = remaining;
+        } else {
+          deck.cards.splice(idx, 1);
+        }
+      }
+      return respond({ removeCardFromDeck: { deckId: deck.deckId } });
     }
 
     if (query.includes("mutation UpdateDeck")) {

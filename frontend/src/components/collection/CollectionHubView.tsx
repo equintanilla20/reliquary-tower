@@ -16,6 +16,7 @@ import {
   UPDATE_INVENTORY_QUANTITY_MUTATION,
   type CollectionBundleResponse,
 } from "@/lib/collection-queries";
+import { ADD_CARD_TO_DECK_MUTATION } from "@/lib/deck-queries";
 import type { BrowserDeck } from "@/lib/discovery-queries";
 import { ApiError, graphqlRequest } from "@/lib/graphql-client";
 import { CollectionAccountTab } from "@/components/collection/CollectionAccountTab";
@@ -70,13 +71,27 @@ export function CollectionHubView() {
     deckName: string;
     format: DeckFormat;
     visibility: DeckVisibility;
+    commanderCardId?: string;
   }) => {
     const data = await graphqlRequest<{ createDeck: { deckId: string } }>(
       CREATE_DECK_MUTATION,
-      input
+      {
+        deckName: input.deckName,
+        format: input.format,
+        visibility: input.visibility,
+      }
     );
+    const newDeckId = data.createDeck.deckId;
+    if (input.commanderCardId) {
+      await graphqlRequest(ADD_CARD_TO_DECK_MUTATION, {
+        deckId: newDeckId,
+        cardId: input.commanderCardId,
+        quantity: 1,
+        zone: "COMMANDER",
+      });
+    }
     setCreateOpen(false);
-    router.push(`/decks/${data.createDeck.deckId}`);
+    router.push(`/decks/${newDeckId}`);
   };
 
   const handleAddCard = async (

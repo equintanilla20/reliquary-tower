@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import type {
   Deck,
@@ -21,6 +21,7 @@ import {
   formatRelativeDate,
   getDeckColorIdentity,
   getDeckPlayableCardCount,
+  resolveCommanderMaxCopies,
 } from "@/lib/deck-helpers";
 import {
   ADD_CARD_TO_DECK_MUTATION,
@@ -36,6 +37,7 @@ import {
 } from "@/lib/deck-queries";
 import { ApiError, graphqlRequest } from "@/lib/graphql-client";
 import { ManaPips } from "@/components/ManaPips";
+import { CommanderPickerModal } from "@/components/deck/CommanderPickerModal";
 import { CommanderShowcase } from "@/components/deck/CommanderShowcase";
 import { DeckAnalyticsSidebar } from "@/components/deck/DeckAnalyticsSidebar";
 import { DeckCardGroups } from "@/components/deck/DeckCardGroups";
@@ -66,10 +68,16 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
 
   const [previewCard, setPreviewCard] = useState<DeckCard | null>(null);
   const [printingTarget, setPrintingTarget] = useState<DeckCard | null>(null);
+  const [commanderPickerOpen, setCommanderPickerOpen] = useState(false);
+  const [replacingCommander, setReplacingCommander] = useState<DeckCard | null>(
+    null
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importExportTab, setImportExportTab] = useState<
     "import" | "export" | null
   >(null);
+
+  const wasAuthenticatedRef = useRef(false);
 
   const loadDeckBundle = useCallback(async () => {
     setError(null);
@@ -139,8 +147,19 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
 
   useEffect(() => {
     if (authLoading) return;
+    if (
+      wasAuthenticatedRef.current &&
+      !isAuthenticated &&
+      deck?.visibility === "PRIVATE"
+    ) {
+      wasAuthenticatedRef.current = false;
+      router.replace("/");
+      return;
+    }
+    wasAuthenticatedRef.current = isAuthenticated;
     setIsLoading(true);
     loadDeckBundle();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, isAuthenticated, loadDeckBundle]);
 
   useEffect(() => {
@@ -189,6 +208,23 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
   };
 
   const handleIncrement = async (entry: DeckCard) => {
+    if (deck && deck.format === "COMMANDER" && entry.zone === "MAINBOARD") {
+      const maxCopies = resolveCommanderMaxCopies(entry.card);
+      if (maxCopies !== null) {
+        const currentTotal = deck.cards
+          .filter(
+            (c) =>
+              c.zone !== "MAYBEBOARD" &&
+              c.card.cardName.toLowerCase() ===
+                entry.card.cardName.toLowerCase()
+          )
+          .reduce((sum, c) => sum + c.quantity, 0);
+        if (currentTotal >= maxCopies) {
+          return;
+        }
+      }
+    }
+
     const key = `${entry.zone}:${entry.cardId}`;
     setBusyCardKey(key);
     setActionError(null);
@@ -258,6 +294,30 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
       oldCardId: entry.cardId,
       newCardId,
       zone: entry.zone,
+    });
+    await refreshAll();
+  };
+
+  const handleSelectCommander = async (
+    newCardId: string,
+    replacing: DeckCard | null
+  ) => {
+    if (replacing && replacing.cardId === newCardId) {
+      return;
+    }
+    if (replacing) {
+      await graphqlRequest(REMOVE_CARD_FROM_DECK_MUTATION, {
+        deckId,
+        cardId: replacing.cardId,
+        quantity: replacing.quantity,
+        zone: "COMMANDER",
+      });
+    }
+    await graphqlRequest(ADD_CARD_TO_DECK_MUTATION, {
+      deckId,
+      cardId: newCardId,
+      quantity: 1,
+      zone: "COMMANDER",
     });
     await refreshAll();
   };
@@ -434,22 +494,39 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
 
       {/* Prominent Commander Showcase */}
       <CommanderShowcase
+        deckFormat={deck.format}
         commanders={commanders}
         isOwner={isOwner}
         busyCardKey={busyCardKey}
         onSelectPreview={setPreviewCard}
+        onAddCommander={() => {
+          setReplacingCommander(null);
+          setCommanderPickerOpen(true);
+        }}
+        onChangeCommander={(entry) => {
+          setReplacingCommander(entry);
+          setCommanderPickerOpen(true);
+        }}
         onRemoveCommander={handleDecrement}
         onMoveToMainboard={(entry) => handleMoveZone(entry, "MAINBOARD")}
         onOpenPrintingPicker={setPrintingTarget}
       />
 
       {/* Owner Quick-Add Bar */}
-      {isOwner && <OwnerToolbar onAddCard={handleAddCard} />}
+      {isOwner && (
+        <OwnerToolbar
+          deckFormat={deck.format}
+          deckCards={deck.cards}
+          commanders={commanders}
+          onAddCard={handleAddCard}
+        />
+      )}
 
       {/* Main Content Grid: Card Breakdown by Type + Analytics Sidebar */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <DeckCardGroups
+            deckFormat={deck.format}
             cards={deck.cards}
             isOwner={isOwner}
             busyCardKey={busyCardKey}
@@ -474,6 +551,16 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
       </div>
 
       {/* Modals */}
+      <CommanderPickerModal
+        open={commanderPickerOpen}
+        replacingCommander={replacingCommander}
+        onClose={() => {
+          setCommanderPickerOpen(false);
+          setReplacingCommander(null);
+        }}
+        onSelectCommander={handleSelectCommander}
+        onRemoveCommander={handleDecrement}
+      />
       <PrintingPickerModal
         entry={printingTarget}
         onClose={() => setPrintingTarget(null)}
