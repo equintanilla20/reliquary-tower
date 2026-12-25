@@ -1,8 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import type { DeckCard, DeckCardOwnership, DeckZone } from "@/lib/api-types";
+import { useMemo, useState } from "react";
+import type {
+  DeckCard,
+  DeckCardOwnership,
+  DeckFormat,
+  DeckZone,
+} from "@/lib/api-types";
 import { groupDeckCardsByType } from "@/lib/deck-grouping";
+import {
+  formatColorIdentityLabel,
+  getCommanderAllowedColorIdentity,
+  getDisallowedColorIdentity,
+  resolveCommanderMaxCopies,
+} from "@/lib/deck-helpers";
 
 const ZONE_OPTIONS: Array<{ value: DeckZone; label: string }> = [
   { value: "MAINBOARD", label: "Mainboard" },
@@ -12,6 +24,7 @@ const ZONE_OPTIONS: Array<{ value: DeckZone; label: string }> = [
 ];
 
 interface DeckCardGroupsProps {
+  deckFormat: DeckFormat;
   cards: DeckCard[];
   isOwner: boolean;
   busyCardKey: string | null;
@@ -27,7 +40,11 @@ interface CardRowProps {
   entry: DeckCard;
   isOwner: boolean;
   isBusy: boolean;
+  isExpanded: boolean;
+  incrementDisabledReason: string | null;
+  offIdentityTooltip: string | null;
   ownership?: DeckCardOwnership;
+  onToggleExpand: () => void;
   onSelectPreview: (entry: DeckCard) => void;
   onIncrement: (entry: DeckCard) => void;
   onDecrement: (entry: DeckCard) => void;
@@ -39,7 +56,11 @@ function CardRow({
   entry,
   isOwner,
   isBusy,
+  isExpanded,
+  incrementDisabledReason,
+  offIdentityTooltip,
   ownership,
+  onToggleExpand,
   onSelectPreview,
   onIncrement,
   onDecrement,
@@ -50,61 +71,93 @@ function CardRow({
     <li
       onMouseEnter={() => onSelectPreview(entry)}
       onFocus={() => onSelectPreview(entry)}
-      className="group flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors hover:bg-cyber-indigo/35"
+      className={`rounded-lg transition-colors ${
+        isExpanded
+          ? "border border-cyber-cyan/50 bg-void/75"
+          : "border border-transparent hover:bg-cyber-indigo/35"
+      }`}
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="w-6 shrink-0 text-right font-mono text-xs font-semibold text-cyber-cyan">
-          {entry.quantity}x
-        </span>
-        <Link
-          href={`/cards/${entry.card.cardId}`}
-          className="truncate text-ink transition-colors hover:text-cyber-cyan"
-        >
-          {entry.card.cardName}
-        </Link>
-        {entry.card.cardSet && (
-          <span className="hidden shrink-0 rounded border border-cyber-indigo/70 bg-void/70 px-1.5 py-0.5 font-mono text-[10px] text-ink-muted uppercase sm:inline">
-            {entry.card.cardSet}
+      <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="w-6 shrink-0 text-right font-mono text-xs font-semibold text-cyber-cyan">
+            {entry.quantity}x
           </span>
-        )}
-        {ownership && (
-          <span
-            title={`Owned (any printing): ${ownership.ownedAnyPrinting} · Exact printing: ${ownership.ownedExactPrinting}`}
-            className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] ${
-              ownership.missing === 0
-                ? "bg-cyber-cyan/15 text-cyber-cyan"
-                : "bg-cyber-yellow/15 text-cyber-yellow"
-            }`}
-          >
-            {ownership.missing === 0 ? "Owned" : `-${ownership.missing}`}
-          </span>
-        )}
+
+          {isOwner ? (
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              onClick={() => {
+                onSelectPreview(entry);
+                onToggleExpand();
+              }}
+              className="min-w-0 flex-1 cursor-pointer truncate text-left text-ink transition-colors hover:text-cyber-cyan"
+            >
+              {entry.card.cardName}
+            </button>
+          ) : (
+            <Link
+              href={`/cards/${entry.card.cardId}`}
+              className="min-w-0 flex-1 truncate text-ink transition-colors hover:text-cyber-cyan"
+            >
+              {entry.card.cardName}
+            </Link>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {offIdentityTooltip && (
+            <span
+              title={offIdentityTooltip}
+              className="rounded border border-cyber-orange/70 bg-cyber-orange/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyber-orange"
+            >
+              Off-ID
+            </span>
+          )}
+          {ownership && (
+            <span
+              title={`Owned (any printing): ${ownership.ownedAnyPrinting} · Exact printing: ${ownership.ownedExactPrinting}`}
+              className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                ownership.missing === 0
+                  ? "bg-cyber-cyan/15 text-cyber-cyan"
+                  : "bg-cyber-yellow/15 text-cyber-yellow"
+              }`}
+            >
+              {ownership.missing === 0 ? "Owned" : `-${ownership.missing}`}
+            </span>
+          )}
+          {entry.card.cardSet && (
+            <span className="hidden rounded border border-cyber-indigo/70 bg-void/70 px-1.5 py-0.5 font-mono text-[10px] text-ink-muted uppercase sm:inline">
+              {entry.card.cardSet}
+            </span>
+          )}
+          {entry.card.cmc !== null && (
+            <span className="w-5 text-right font-mono text-[11px] text-ink-muted">
+              {entry.card.cmc}
+            </span>
+          )}
+        </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
-        {entry.card.cmc !== null && !isOwner && (
-          <span className="font-mono text-[11px] text-ink-muted">
-            {entry.card.cmc}
-          </span>
-        )}
-
-        {isOwner && (
-          <div className="flex items-center gap-1">
+      {isOwner && isExpanded && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-cyber-indigo/60 px-2.5 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               disabled={isBusy}
               onClick={() => onDecrement(entry)}
               aria-label={`Remove one ${entry.card.cardName}`}
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-cyber-indigo/80 bg-void/70 font-mono text-xs text-ink-muted transition-colors hover:border-cyber-orange hover:text-cyber-orange disabled:opacity-40"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-cyber-indigo/80 bg-surface font-mono text-xs text-ink-muted transition-colors hover:border-cyber-orange hover:text-cyber-orange disabled:opacity-40"
             >
               -
             </button>
             <button
               type="button"
-              disabled={isBusy}
+              disabled={isBusy || incrementDisabledReason !== null}
+              title={incrementDisabledReason ?? undefined}
               onClick={() => onIncrement(entry)}
               aria-label={`Add one ${entry.card.cardName}`}
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-cyber-indigo/80 bg-void/70 font-mono text-xs text-ink-muted transition-colors hover:border-cyber-cyan hover:text-cyber-cyan disabled:opacity-40"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-cyber-indigo/80 bg-surface font-mono text-xs text-ink-muted transition-colors hover:border-cyber-cyan hover:text-cyber-cyan disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-cyber-indigo/80 disabled:hover:text-ink-muted"
             >
               +
             </button>
@@ -112,33 +165,44 @@ function CardRow({
               type="button"
               disabled={isBusy}
               onClick={() => onOpenPrintingPicker(entry)}
-              title="Change printing"
               aria-label={`Change printing for ${entry.card.cardName}`}
-              className="cursor-pointer rounded border border-cyber-indigo/80 bg-void/70 px-1.5 py-0.5 font-mono text-[10px] text-ink-muted transition-colors hover:border-cyber-yellow hover:text-cyber-yellow disabled:opacity-40"
+              className="cursor-pointer rounded border border-cyber-indigo/80 bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-muted transition-colors hover:border-cyber-yellow hover:text-cyber-yellow disabled:opacity-40"
             >
-              Art
+              Printing
             </button>
             <select
               aria-label={`Move ${entry.card.cardName} to zone`}
               disabled={isBusy}
               value={entry.zone}
               onChange={(e) => onMoveZone(entry, e.target.value as DeckZone)}
-              className="cursor-pointer rounded border border-cyber-indigo/80 bg-void/80 px-1.5 py-0.5 font-mono text-[10px] text-ink-muted focus:border-cyber-cyan focus:outline-none disabled:opacity-40"
+              className="cursor-pointer rounded border border-cyber-indigo/80 bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-muted focus:border-cyber-cyan focus:outline-none disabled:opacity-40"
             >
               {ZONE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value} className="bg-surface text-ink">
+                <option
+                  key={opt.value}
+                  value={opt.value}
+                  className="bg-surface text-ink"
+                >
                   {opt.label}
                 </option>
               ))}
             </select>
           </div>
-        )}
-      </div>
+
+          <Link
+            href={`/cards/${entry.card.cardId}`}
+            className="font-mono text-[11px] text-cyber-cyan hover:underline"
+          >
+            View card &rarr;
+          </Link>
+        </div>
+      )}
     </li>
   );
 }
 
 export function DeckCardGroups({
+  deckFormat,
   cards,
   isOwner,
   busyCardKey,
@@ -149,6 +213,65 @@ export function DeckCardGroups({
   onMoveZone,
   onOpenPrintingPicker,
 }: DeckCardGroupsProps) {
+  const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null);
+
+  const toggleRow = (rowKey: string) => {
+    setExpandedRowKey((current) => (current === rowKey ? null : rowKey));
+  };
+
+  const playableCopiesByName = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of cards) {
+      if (entry.zone === "MAYBEBOARD") continue;
+      const key = entry.card.cardName.toLowerCase();
+      map.set(key, (map.get(key) ?? 0) + entry.quantity);
+    }
+    return map;
+  }, [cards]);
+
+  const commanderAllowedColors = useMemo(() => {
+    if (deckFormat !== "COMMANDER") return null;
+    const commanders = cards.filter((c) => c.zone === "COMMANDER");
+    return getCommanderAllowedColorIdentity(commanders);
+  }, [deckFormat, cards]);
+
+  const getIncrementDisabledReason = (entry: DeckCard): string | null => {
+    if (deckFormat !== "COMMANDER" || entry.zone !== "MAINBOARD") {
+      return null;
+    }
+    const maxCopies = resolveCommanderMaxCopies(entry.card);
+    if (maxCopies === null) {
+      return null;
+    }
+    const totalCopies =
+      playableCopiesByName.get(entry.card.cardName.toLowerCase()) ??
+      entry.quantity;
+    if (totalCopies >= maxCopies) {
+      return maxCopies === 1
+        ? "Commander decks allow only 1 copy of this card"
+        : `Commander decks allow up to ${maxCopies} copies of this card`;
+    }
+    return null;
+  };
+
+  const getOffIdentityTooltip = (entry: DeckCard): string | null => {
+    if (
+      deckFormat !== "COMMANDER" ||
+      entry.zone !== "MAINBOARD" ||
+      commanderAllowedColors === null
+    ) {
+      return null;
+    }
+    const disallowed = getDisallowedColorIdentity(
+      entry.card.cardColorIdentity,
+      commanderAllowedColors
+    );
+    if (disallowed.length === 0) {
+      return null;
+    }
+    return `Color identity (${disallowed.join(", ")}) is outside commander's color identity (${formatColorIdentityLabel(commanderAllowedColors)})`;
+  };
+
   const mainboardCards = cards.filter((c) => c.zone === "MAINBOARD");
   const sideboardCards = cards.filter((c) => c.zone === "SIDEBOARD");
   const maybeboardCards = cards.filter((c) => c.zone === "MAYBEBOARD");
@@ -167,17 +290,14 @@ export function DeckCardGroups({
             </p>
             <p className="mt-2 text-sm text-ink-muted">
               {isOwner
-                ? "Use the quick-add bar or Import button above to start adding cards."
+                ? "Use the quick-add bar, Basic Lands strip, or Import button above to start adding cards."
                 : "This deck does not have any mainboard cards yet."}
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {mainboardGroups.map((group) => (
-              <div
-                key={group.type}
-                className="cyber-panel rounded-xl p-4"
-              >
+              <div key={group.type} className="cyber-panel rounded-xl p-4">
                 <div className="mb-2.5 flex items-center justify-between border-b border-cyber-indigo/60 pb-2">
                   <h3 className="font-mono text-xs font-semibold tracking-[0.18em] text-cyber-cyan uppercase">
                     {group.label}
@@ -195,7 +315,13 @@ export function DeckCardGroups({
                         entry={entry}
                         isOwner={isOwner}
                         isBusy={busyCardKey === rowKey}
+                        isExpanded={expandedRowKey === rowKey}
+                        incrementDisabledReason={getIncrementDisabledReason(
+                          entry
+                        )}
+                        offIdentityTooltip={getOffIdentityTooltip(entry)}
                         ownership={ownershipByRowKey.get(rowKey)}
+                        onToggleExpand={() => toggleRow(rowKey)}
                         onSelectPreview={onSelectPreview}
                         onIncrement={onIncrement}
                         onDecrement={onDecrement}
@@ -230,7 +356,11 @@ export function DeckCardGroups({
                   entry={entry}
                   isOwner={isOwner}
                   isBusy={busyCardKey === rowKey}
+                  isExpanded={expandedRowKey === rowKey}
+                  incrementDisabledReason={null}
+                  offIdentityTooltip={null}
                   ownership={ownershipByRowKey.get(rowKey)}
+                  onToggleExpand={() => toggleRow(rowKey)}
                   onSelectPreview={onSelectPreview}
                   onIncrement={onIncrement}
                   onDecrement={onDecrement}
@@ -262,6 +392,11 @@ export function DeckCardGroups({
                   entry={entry}
                   isOwner={isOwner}
                   isBusy={busyCardKey === rowKey}
+                  isExpanded={expandedRowKey === rowKey}
+                  incrementDisabledReason={null}
+                  offIdentityTooltip={null}
+                  ownership={ownershipByRowKey.get(rowKey)}
+                  onToggleExpand={() => toggleRow(rowKey)}
                   onSelectPreview={onSelectPreview}
                   onIncrement={onIncrement}
                   onDecrement={onDecrement}

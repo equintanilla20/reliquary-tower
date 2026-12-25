@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AppShell } from "@/components/AppShell";
 import { AuthProvider } from "@/context/AuthContext";
 import { DeckDetailView } from "@/components/deck/DeckDetailView";
 import type { DeckDetailBundleResponse } from "@/lib/deck-queries";
@@ -8,9 +9,11 @@ import { ApiError, setStoredToken } from "@/lib/graphql-client";
 
 const mockGraphqlRequest = vi.fn();
 const mockPush = vi.fn();
+const mockReplace = vi.fn();
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockPush }),
+  usePathname: () => "/decks/42",
+  useRouter: () => ({ push: mockPush, replace: mockReplace }),
 }));
 
 vi.mock("@/lib/graphql-client", async (importOriginal) => {
@@ -189,6 +192,7 @@ describe("DeckDetailView", () => {
     window.localStorage.clear();
     mockGraphqlRequest.mockReset();
     mockPush.mockReset();
+    mockReplace.mockReset();
   });
 
   it("displays commander prominently and groups mainboard cards by type for guests", async () => {
@@ -291,6 +295,34 @@ describe("DeckDetailView", () => {
     expect(await screen.findByLabelText("Add card to deck")).toBeInTheDocument();
     expect(await screen.findByText("36 / 38 owned")).toBeInTheDocument();
 
+    // Commander showcase shows Change Commander instead of Remove
+    expect(
+      screen.getByRole("button", { name: "Change Commander" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remove" })
+    ).not.toBeInTheDocument();
+
+    // Card row options are hidden until owner clicks the card name
+    expect(
+      screen.queryByRole("button", { name: "Add one Sol Ring" })
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Sol Ring" }));
+    // Commander singleton rule disables "+" for normal mainboard cards at 1 copy
+    expect(
+      screen.getByRole("button", { name: "Add one Sol Ring" })
+    ).toBeDisabled();
+    expect(screen.getByRole("link", { name: /view card/i })).toHaveAttribute(
+      "href",
+      "/cards/3"
+    );
+
+    // Basic lands still allow incrementing copies in Commander
+    await user.click(screen.getByRole("button", { name: "Plains" }));
+    expect(
+      screen.getByRole("button", { name: "Add one Plains" })
+    ).toBeEnabled();
+
     // Open settings and toggle PRIVATE
     await user.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByRole("dialog", { name: "Deck settings" })).toBeInTheDocument();
@@ -304,6 +336,258 @@ describe("DeckDetailView", () => {
           deckId: "42",
           visibility: "PRIVATE",
         })
+      );
+    });
+  });
+
+  it("shows Add Commander CTA on blank commander deck, supports basic lands strip, and redirects home on logout from private deck", async () => {
+    const user = userEvent.setup();
+    setStoredToken("owner-jwt");
+
+    const privateEmptyBundle = makeBundle();
+    privateEmptyBundle.deckById!.visibility = "PRIVATE";
+    privateEmptyBundle.deckById!.cards = [];
+
+    mockGraphqlRequest.mockImplementation(async (doc: string) => {
+      if (doc.includes("query Me")) {
+        return {
+          me: {
+            id: "10",
+            username: "serra_fan",
+            email: "serra@example.com",
+            role: "ROLE_USER",
+          },
+        };
+      }
+      if (doc.includes("query DeckDetailBundle")) {
+        return privateEmptyBundle;
+      }
+      if (doc.includes("query DeckOwnership")) {
+        return {
+          deckOwnership: {
+            totalNeeded: 0,
+            totalOwned: 0,
+            totalMissing: 0,
+            completionPercent: 100,
+            cards: [],
+          },
+        };
+      }
+      if (doc.includes("query QuickCardSearch")) {
+        return {
+          searchCards: [
+            {
+              cardId: "4",
+              cardName: "Plains",
+              cardType: "Basic Land — Plains",
+              cmc: 0,
+              cardColors: null,
+              cardColorIdentity: "W",
+              cardSet: "fdn",
+              imageUriSmall: null,
+              imageUriNormal: null,
+            },
+          ],
+        };
+      }
+      if (doc.includes("mutation AddCardToDeck")) {
+        return { addCardToDeck: { deckId: "42" } };
+      }
+      return {};
+    });
+
+    render(
+      <AppShell>
+        <DeckDetailView deckId="42" />
+      </AppShell>
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "+ Add Commander" })
+    ).toBeInTheDocument();
+
+    // Quick add 5 Plains via Basic Lands strip
+    await user.click(screen.getByRole("button", { name: "x5" }));
+    await user.click(screen.getByRole("button", { name: "Add 5 Plains" }));
+    await waitFor(() => {
+      expect(mockGraphqlRequest).toHaveBeenCalledWith(
+        expect.stringContaining("mutation AddCardToDeck"),
+        { deckId: "42", cardId: "4", quantity: 5, zone: "MAINBOARD" }
+      );
+    });
+
+    // Logging out while on a PRIVATE deck redirects to Home
+    await user.click(screen.getByRole("button", { name: "Log out" }));
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith("/");
+    });
+  });
+
+  it("enforces Commander copy limits (allowing Hare Apparent) and warns on off-color-identity cards", async () => {
+    const user = userEvent.setup();
+    setStoredToken("owner-jwt");
+
+    const atraxaBundle = makeBundle();
+    atraxaBundle.deckById!.cards = [
+      {
+        cardId: "10",
+        quantity: 1,
+        zone: "COMMANDER",
+        card: {
+          ...atraxaBundle.deckById!.cards[0].card,
+          cardId: "10",
+          cardName: "Atraxa, Grand Unifier",
+          cardColors: "W,U,B,G",
+          cardColorIdentity: "W,U,B,G",
+        },
+      },
+      {
+        cardId: "20",
+        quantity: 3,
+        zone: "MAINBOARD",
+        card: {
+          ...atraxaBundle.deckById!.cards[1].card,
+          cardId: "20",
+          cardName: "Hare Apparent",
+          cardType: "Creature — Rabbit Noble",
+          cardColors: "W",
+          cardColorIdentity: "W",
+          cardText:
+            "A deck can have any number of cards named Hare Apparent.",
+        },
+      },
+      atraxaBundle.deckById!.cards[2], // Sol Ring (1x)
+    ];
+
+    mockGraphqlRequest.mockImplementation(
+      async (doc: string, vars?: Record<string, unknown>) => {
+        if (doc.includes("query Me")) {
+          return {
+            me: {
+              id: "10",
+              username: "serra_fan",
+              email: "serra@example.com",
+              role: "ROLE_USER",
+            },
+          };
+        }
+        if (doc.includes("query DeckDetailBundle")) {
+          return atraxaBundle;
+        }
+        if (doc.includes("query DeckOwnership")) {
+          return {
+            deckOwnership: {
+              totalNeeded: 5,
+              totalOwned: 0,
+              totalMissing: 5,
+              completionPercent: 0,
+              cards: [],
+            },
+          };
+        }
+        if (doc.includes("query QuickCardSearch")) {
+          const filter = (vars?.filter ?? {}) as { cardName?: string };
+          if (filter.cardName?.toLowerCase().includes("crash")) {
+            return {
+              searchCards: [
+                {
+                  cardId: "99",
+                  cardName: "Crash Through",
+                  cardType: "Sorcery",
+                  cardText: "Creatures you control gain trample until end of turn. Draw a card.",
+                  cmc: 1,
+                  cardColors: "R",
+                  cardColorIdentity: "R",
+                  cardSet: "m21",
+                  imageUriSmall: null,
+                  imageUriNormal: null,
+                },
+              ],
+            };
+          }
+          if (filter.cardName?.toLowerCase().includes("sol")) {
+            return {
+              searchCards: [
+                {
+                  cardId: "3",
+                  cardName: "Sol Ring",
+                  cardType: "Artifact",
+                  cardText: "{T}: Add {C}{C}.",
+                  cmc: 1,
+                  cardColors: null,
+                  cardColorIdentity: null,
+                  cardSet: "cmd",
+                  imageUriSmall: null,
+                  imageUriNormal: null,
+                },
+              ],
+            };
+          }
+          return { searchCards: [] };
+        }
+        if (doc.includes("mutation AddCardToDeck")) {
+          return { addCardToDeck: { deckId: "42" } };
+        }
+        return {};
+      }
+    );
+
+    render(
+      <AuthProvider>
+        <DeckDetailView deckId="42" />
+      </AuthProvider>
+    );
+
+    expect(await screen.findByText("Hare Apparent")).toBeInTheDocument();
+
+    // Hare Apparent allows incrementing past 1 in Commander
+    await user.click(screen.getByRole("button", { name: "Hare Apparent" }));
+    expect(
+      screen.getByRole("button", { name: "Add one Hare Apparent" })
+    ).toBeEnabled();
+
+    // Quick-add disables adding a 2nd Sol Ring in Commander mainboard
+    const quickAdd = screen.getByLabelText("Add card to deck");
+    await user.type(quickAdd, "Sol");
+    const solResult = await screen.findByRole("button", {
+      name: /sol ring.*in deck \(1 max\)/i,
+    });
+    expect(solResult).toBeDisabled();
+
+    // Searching Crash Through (R) under Atraxa (W,U,B,G) shows Off-ID badge and triggers confirmation warning
+    await user.clear(quickAdd);
+    await user.type(quickAdd, "Crash");
+    const crashResult = await screen.findByRole("button", {
+      name: /crash through/i,
+    });
+    expect(crashResult).toHaveTextContent("Off-ID (R)");
+    await user.click(crashResult);
+
+    const warning = await screen.findByRole("alert");
+    expect(warning).toHaveTextContent("Color Identity Warning");
+    expect(warning).toHaveTextContent("Crash Through");
+    expect(warning).toHaveTextContent("W, U, B, G");
+
+    // Clicking Cancel does NOT call AddCardToDeck
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Color Identity Warning")).not.toBeInTheDocument();
+    expect(mockGraphqlRequest).not.toHaveBeenCalledWith(
+      expect.stringContaining("mutation AddCardToDeck"),
+      expect.anything()
+    );
+
+    // Clicking Crash Through again and confirming "Add Anyway" calls AddCardToDeck
+    await user.click(quickAdd);
+    const crashResultAgain = await screen.findByRole("button", {
+      name: /crash through/i,
+    });
+    await user.click(crashResultAgain);
+    await user.click(await screen.findByRole("button", { name: "Add Anyway" }));
+
+    await waitFor(() => {
+      expect(mockGraphqlRequest).toHaveBeenCalledWith(
+        expect.stringContaining("mutation AddCardToDeck"),
+        { deckId: "42", cardId: "99", quantity: 1, zone: "MAINBOARD" }
       );
     });
   });

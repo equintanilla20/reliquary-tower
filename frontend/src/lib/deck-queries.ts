@@ -149,8 +149,26 @@ export const QUICK_CARD_SEARCH_QUERY = /* GraphQL */ `
       cardId
       cardName
       cardType
+      cardText
       cmc
       cardColors
+      cardColorIdentity
+      cardSet
+      imageUriSmall
+      imageUriNormal
+    }
+  }
+`;
+
+export const COMMANDER_SEARCH_QUERY = /* GraphQL */ `
+  query CommanderSearch($filter: CardFilter!) {
+    searchCards(filter: $filter, page: 0, size: 8) {
+      cardId
+      cardName
+      cardType
+      cmc
+      cardColors
+      cardColorIdentity
       cardSet
       imageUriSmall
       imageUriNormal
@@ -289,8 +307,10 @@ export type QuickSearchCard = Pick<
   | "cardId"
   | "cardName"
   | "cardType"
+  | "cardText"
   | "cmc"
   | "cardColors"
+  | "cardColorIdentity"
   | "cardSet"
   | "imageUriSmall"
   | "imageUriNormal"

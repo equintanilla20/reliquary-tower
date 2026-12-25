@@ -136,24 +136,48 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await expect(ownerPage).toHaveURL(/\/decks\/\d+$/);
     const deckUrl = ownerPage.url();
 
-    // Add Giada as Commander and Sol Ring + Plains to Mainboard
-    await ownerPage.getByLabel("Target zone").selectOption("COMMANDER");
-    await ownerPage.getByLabel("Add card to deck").fill("giada");
-    await ownerPage.getByRole("button", { name: /giada, font of hope/i }).click();
+    // Add Giada via "+ Add Commander" modal, Sol Ring via quick-add, and 5 Plains via Basic Lands strip
+    await ownerPage.getByRole("button", { name: "+ Add Commander" }).click();
+    const cmdDialog = ownerPage.getByRole("dialog", { name: "Add commander" });
+    await cmdDialog.getByLabel("Search for a commander").fill("giada");
+    await cmdDialog.getByRole("button", { name: /giada, font of hope/i }).click();
     await expect(
       ownerPage.getByRole("region", { name: "Commander showcase" })
     ).toContainText("Giada, Font of Hope");
+    await expect(
+      ownerPage.getByRole("button", { name: "Change Commander" })
+    ).toBeVisible();
 
-    await ownerPage.getByLabel("Target zone").selectOption("MAINBOARD");
     await ownerPage.getByLabel("Add card to deck").fill("sol");
     await ownerPage.getByRole("button", { name: /sol ring/i }).click();
     await expect(
       ownerPage.getByRole("heading", { name: "Artifacts" })
     ).toBeVisible();
 
-    await ownerPage.getByLabel("Add card to deck").fill("plains");
-    await ownerPage.getByRole("button", { name: /plains/i }).click();
+    // Quick add 5 Plains via Basic Lands strip
+    await ownerPage.getByRole("button", { name: "x5" }).click();
+    await ownerPage.getByRole("button", { name: "Add 5 Plains" }).click();
     await expect(ownerPage.getByRole("heading", { name: "Lands" })).toBeVisible();
+
+    // Click card name to expand inline owner actions; "+" is disabled for Commander singleton Sol Ring
+    await ownerPage.getByRole("button", { name: "Sol Ring" }).click();
+    await expect(
+      ownerPage.getByRole("button", { name: "Add one Sol Ring" })
+    ).toBeDisabled();
+    await expect(
+      ownerPage.getByRole("link", { name: /view card/i })
+    ).toBeVisible();
+
+    // Attempting to add an off-identity red card (Crash Through) under mono-white Giada warns the user
+    await ownerPage.getByLabel("Add card to deck").fill("crash");
+    await ownerPage.getByRole("button", { name: /crash through/i }).click();
+    await expect(
+      ownerPage
+        .getByRole("alert")
+        .filter({ hasText: "Color Identity Warning" })
+    ).toBeVisible();
+    await ownerPage.getByRole("button", { name: "Cancel" }).click();
+    await expect(ownerPage.getByText("Color Identity Warning")).toHaveCount(0);
 
     // Another user cannot view the PRIVATE deck directly
     await viewerPage.goto(deckUrl);

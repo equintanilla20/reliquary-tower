@@ -2,31 +2,78 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import type { DeckCard } from "@/lib/api-types";
+import type { DeckCard, DeckFormat } from "@/lib/api-types";
 import { parseColorCodes } from "@/lib/deck-helpers";
 import { ManaPips } from "@/components/ManaPips";
 
 interface CommanderShowcaseProps {
+  deckFormat: DeckFormat;
   commanders: DeckCard[];
   isOwner: boolean;
   busyCardKey: string | null;
   onSelectPreview: (entry: DeckCard) => void;
+  onAddCommander: () => void;
+  onChangeCommander: (entry: DeckCard) => void;
   onRemoveCommander: (entry: DeckCard) => void;
   onMoveToMainboard: (entry: DeckCard) => void;
   onOpenPrintingPicker: (entry: DeckCard) => void;
 }
 
 export function CommanderShowcase({
+  deckFormat,
   commanders,
   isOwner,
   busyCardKey,
   onSelectPreview,
+  onAddCommander,
+  onChangeCommander,
   onRemoveCommander,
   onMoveToMainboard,
   onOpenPrintingPicker,
 }: CommanderShowcaseProps) {
+  const isCommanderFormat = deckFormat === "COMMANDER";
+
+  // Empty Commander CTA for owners of Commander decks
   if (commanders.length === 0) {
-    return null;
+    if (!isCommanderFormat || !isOwner) {
+      return null;
+    }
+
+    return (
+      <section
+        aria-label="Commander showcase"
+        className="cyber-panel relative overflow-hidden rounded-2xl border-dashed border-cyber-orange/60"
+      >
+        <div
+          className="h-0.5 w-full bg-gradient-to-r from-cyber-orange via-cyber-yellow to-cyber-cyan"
+          aria-hidden="true"
+        />
+        <div className="flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-cyber-orange" />
+              <h2 className="font-mono text-xs font-semibold tracking-[0.22em] text-cyber-orange uppercase">
+                Command Zone
+              </h2>
+            </div>
+            <p className="mt-1.5 text-sm font-medium text-ink">
+              No commander set yet
+            </p>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Choose a legendary commander to anchor your deck&apos;s color
+              identity and legality checks.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onAddCommander}
+            className="cyber-glow-orange shrink-0 cursor-pointer rounded-lg bg-cyber-orange px-4 py-2 text-xs font-semibold text-void transition-all hover:brightness-110"
+          >
+            + Add Commander
+          </button>
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -39,16 +86,29 @@ export function CommanderShowcase({
         aria-hidden="true"
       />
       <div className="p-5 sm:p-6">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-cyber-orange" />
             <h2 className="font-mono text-xs font-semibold tracking-[0.22em] text-cyber-orange uppercase">
               {commanders.length > 1 ? "Commanders" : "Commander"}
             </h2>
           </div>
-          <span className="font-mono text-[11px] text-ink-muted">
-            {commanders.length} {commanders.length === 1 ? "slot" : "paired slots"}
-          </span>
+
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-[11px] text-ink-muted">
+              {commanders.length}{" "}
+              {commanders.length === 1 ? "slot" : "paired slots"}
+            </span>
+            {isCommanderFormat && isOwner && commanders.length === 1 && (
+              <button
+                type="button"
+                onClick={onAddCommander}
+                className="cursor-pointer rounded-md border border-cyber-orange/60 bg-cyber-orange/10 px-2.5 py-1 font-mono text-[11px] text-cyber-orange transition-colors hover:bg-cyber-orange/20"
+              >
+                + Add Partner
+              </button>
+            )}
+          </div>
         </div>
 
         <div
@@ -134,6 +194,25 @@ export function CommanderShowcase({
 
                   {isOwner && (
                     <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
+                      {isCommanderFormat ? (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => onChangeCommander(entry)}
+                          className="cursor-pointer rounded-md border border-cyber-orange/70 bg-cyber-orange/15 px-2.5 py-1 font-mono text-[11px] font-medium text-cyber-orange transition-colors hover:bg-cyber-orange/25 disabled:opacity-50"
+                        >
+                          Change Commander
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => onRemoveCommander(entry)}
+                          className="cursor-pointer rounded-md border border-cyber-indigo/70 px-2.5 py-1 font-mono text-[11px] text-ink-muted transition-colors hover:border-cyber-orange/70 hover:text-cyber-orange disabled:opacity-50"
+                        >
+                          Remove
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={isBusy}
@@ -149,14 +228,6 @@ export function CommanderShowcase({
                         className="cursor-pointer rounded-md border border-cyber-indigo bg-surface px-2.5 py-1 font-mono text-[11px] text-ink-muted transition-colors hover:border-cyber-blue hover:text-ink disabled:opacity-50"
                       >
                         Move to Mainboard
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => onRemoveCommander(entry)}
-                        className="cursor-pointer rounded-md border border-cyber-indigo/70 px-2.5 py-1 font-mono text-[11px] text-ink-muted transition-colors hover:border-cyber-orange/70 hover:text-cyber-orange disabled:opacity-50"
-                      >
-                        Remove
                       </button>
                     </div>
                   )}

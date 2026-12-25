@@ -130,6 +130,26 @@ describe("CollectionHubView", () => {
           },
         };
       }
+      if (doc.includes("query CommanderSearch")) {
+        return {
+          searchCards: [
+            {
+              cardId: "201",
+              cardName: "Giada, Font of Hope",
+              cardType: "Legendary Creature — Angel",
+              cmc: 2,
+              cardColors: "W",
+              cardColorIdentity: "W",
+              cardSet: "snc",
+              imageUriSmall: null,
+              imageUriNormal: null,
+            },
+          ],
+        };
+      }
+      if (doc.includes("mutation AddCardToDeck")) {
+        return { addCardToDeck: { deckId: "99" } };
+      }
       return {};
     });
 
@@ -162,10 +182,14 @@ describe("CollectionHubView", () => {
       );
     });
 
-    // Switch back to Decks tab and create a new deck
+    // Switch back to Decks tab and create a new Commander deck with optional commander
     await user.click(screen.getByRole("tab", { name: "Decks" }));
     await user.click(screen.getByRole("button", { name: "+ New Deck" }));
     await user.type(screen.getByLabelText("DECK NAME"), "Neon Esper");
+    await user.type(screen.getByLabelText("COMMANDER (OPTIONAL)"), "giada");
+    await user.click(
+      await screen.findByRole("button", { name: /giada, font of hope/i })
+    );
     await user.click(screen.getByRole("button", { name: "PRIVATE" }));
     await user.click(screen.getByRole("button", { name: "Create deck" }));
 
@@ -176,6 +200,15 @@ describe("CollectionHubView", () => {
           deckName: "Neon Esper",
           format: "COMMANDER",
           visibility: "PRIVATE",
+        }
+      );
+      expect(mockGraphqlRequest).toHaveBeenCalledWith(
+        expect.stringContaining("mutation AddCardToDeck"),
+        {
+          deckId: "99",
+          cardId: "201",
+          quantity: 1,
+          zone: "COMMANDER",
         }
       );
       expect(mockPush).toHaveBeenCalledWith("/decks/99");

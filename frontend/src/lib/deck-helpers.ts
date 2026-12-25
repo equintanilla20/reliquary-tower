@@ -133,22 +133,22 @@ export function formatRelativeDate(
 
   const diffSeconds = Math.floor((now.getTime() - parsed.getTime()) / 1000);
   if (diffSeconds < 60) {
-    return "Just now";
+    return "Just Now";
   }
 
   const diffMinutes = Math.floor(diffSeconds / 60);
   if (diffMinutes < 60) {
-    return `${diffMinutes}m ago`;
+    return `${diffMinutes}m Ago`;
   }
 
   const diffHours = Math.floor(diffMinutes / 60);
   if (diffHours < 24) {
-    return `${diffHours}h ago`;
+    return `${diffHours}h Ago`;
   }
 
   const diffDays = Math.floor(diffHours / 24);
   if (diffDays < 30) {
-    return `${diffDays}d ago`;
+    return `${diffDays}d Ago`;
   }
 
   return parsed.toLocaleDateString("en-US", {
@@ -164,4 +164,126 @@ export function getCommanderSubtitle(deck: Pick<BrowserDeck, "cards">): string |
     return null;
   }
   return commanders.map((c) => c.card.cardName).join(" // ");
+}
+
+const BASIC_WORD = /\bbasic\b/i;
+const LAND_WORD = /\bland\b/i;
+const UNLIMITED_COPIES_TEXT = /a deck can have any number of cards named/i;
+const CUSTOM_COPY_LIMIT_TEXT = /a deck can have up to ([a-z]+|\d+) cards named/i;
+
+const WORD_NUMBERS: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+};
+
+export function isBasicLandCard(card: { cardType?: string | null }): boolean {
+  if (!card.cardType) {
+    return false;
+  }
+  return BASIC_WORD.test(card.cardType) && LAND_WORD.test(card.cardType);
+}
+
+/**
+ * Resolves the maximum allowed copies of a card in Commander format,
+ * matching backend CardCopyLimitResolver semantics.
+ * Returns `null` when unlimited copies are allowed (Basic Lands, Hare Apparent, Relentless Rats, etc.).
+ */
+export function resolveCommanderMaxCopies(card: {
+  cardType?: string | null;
+  cardText?: string | null;
+}): number | null {
+  if (isBasicLandCard(card)) {
+    return null;
+  }
+  const text = card.cardText?.trim();
+  if (text) {
+    if (UNLIMITED_COPIES_TEXT.test(text)) {
+      return null;
+    }
+    const match = CUSTOM_COPY_LIMIT_TEXT.exec(text);
+    if (match) {
+      const token = match[1].toLowerCase();
+      if (token in WORD_NUMBERS) {
+        return WORD_NUMBERS[token];
+      }
+      const parsed = Number.parseInt(token, 10);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return parsed;
+      }
+    }
+  }
+  return 1;
+}
+
+/**
+ * Returns the combined WUBRG color identity of the deck's commander(s).
+ * Returns `null` when no commander is designated yet (no identity constraint).
+ * Returns an empty Set when the commander(s) have a Colorless identity.
+ */
+export function getCommanderAllowedColorIdentity(
+  commanders: Array<{ card: { cardColorIdentity?: string | null } }>
+): Set<ManaColorCode> | null {
+  if (commanders.length === 0) {
+    return null;
+  }
+  const allowed = new Set<ManaColorCode>();
+  for (const entry of commanders) {
+    const raw = entry.card.cardColorIdentity;
+    if (!raw) continue;
+    for (const token of raw.split(",")) {
+      const code = token.trim().toUpperCase();
+      if (WUBRG_ORDER.includes(code as (typeof WUBRG_ORDER)[number])) {
+        allowed.add(code as ManaColorCode);
+      }
+    }
+  }
+  return allowed;
+}
+
+/**
+ * Returns any WUBRG colors in a card's color identity that are not permitted
+ * by the commander(s)' combined color identity.
+ */
+export function getDisallowedColorIdentity(
+  cardColorIdentity: string | null | undefined,
+  allowedColors: Set<ManaColorCode> | null
+): ManaColorCode[] {
+  if (allowedColors === null || !cardColorIdentity) {
+    return [];
+  }
+  const cardWubrg = new Set(
+    cardColorIdentity
+      .split(",")
+      .map((t) => t.trim().toUpperCase())
+      .filter((code): code is (typeof WUBRG_ORDER)[number] =>
+        WUBRG_ORDER.includes(code as (typeof WUBRG_ORDER)[number])
+      )
+  );
+  return WUBRG_ORDER.filter((c) => cardWubrg.has(c) && !allowedColors.has(c));
+}
+
+export function formatColorIdentityLabel(
+  colors: Iterable<ManaColorCode>
+): string {
+  const set = new Set(colors);
+  const ordered = WUBRG_ORDER.filter((c) => set.has(c));
+  return ordered.length > 0 ? ordered.join(", ") : "Colorless";
 }
