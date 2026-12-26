@@ -12,6 +12,28 @@ import {
   setStoredToken,
 } from "./graphql-client";
 
+type ClientErrorResponse = ConstructorParameters<typeof ClientError>[0];
+
+function makeClientError(
+  response: {
+    status: number;
+    errors?: Array<{
+      message: string;
+      extensions?: Record<string, unknown>;
+    }>;
+  },
+  query: string
+): ClientError {
+  return new ClientError(
+    {
+      ...response,
+      headers: new Headers(),
+      body: "",
+    } as unknown as ClientErrorResponse,
+    { query }
+  );
+}
+
 describe("graphql-client helpers", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -60,10 +82,7 @@ describe("graphql-client helpers", () => {
     const listener = vi.fn();
     const unsubscribe = onUnauthorized(listener);
 
-    const clientError = new ClientError(
-      { status: 401, headers: new Headers() },
-      { query: "query { me { id } }" }
-    );
+    const clientError = makeClientError({ status: 401 }, "query { me { id } }");
     vi.spyOn(GraphQLClient.prototype, "request").mockRejectedValueOnce(
       clientError
     );
@@ -84,10 +103,9 @@ describe("graphql-client helpers", () => {
     const listener = vi.fn();
     const unsubscribe = onUnauthorized(listener);
 
-    const clientError = new ClientError(
+    const clientError = makeClientError(
       {
         status: 200,
-        headers: new Headers(),
         errors: [
           {
             message: "Invalid username or password",
@@ -95,7 +113,7 @@ describe("graphql-client helpers", () => {
           },
         ],
       },
-      { query: "mutation { login { token } }" }
+      "mutation { login { token } }"
     );
     vi.spyOn(GraphQLClient.prototype, "request").mockRejectedValueOnce(
       clientError
@@ -119,9 +137,9 @@ describe("graphql-client helpers", () => {
 
   it("clears stale JWT and retries anonymously when retryAnonymousOn401 is enabled", async () => {
     setStoredToken("stale-jwt");
-    const clientError = new ClientError(
-      { status: 401, headers: new Headers() },
-      { query: "query { deckById(deckId: 1) { deckId } }" }
+    const clientError = makeClientError(
+      { status: 401 },
+      "query { deckById(deckId: 1) { deckId } }"
     );
     const requestSpy = vi
       .spyOn(GraphQLClient.prototype, "request")
@@ -140,10 +158,9 @@ describe("graphql-client helpers", () => {
   });
 
   it("populates details array for BAD_REQUEST validation failures", async () => {
-    const clientError = new ClientError(
+    const clientError = makeClientError(
       {
         status: 200,
-        headers: new Headers(),
         errors: [
           {
             message:
@@ -152,7 +169,7 @@ describe("graphql-client helpers", () => {
           },
         ],
       },
-      { query: "mutation { registerUser { token } }" }
+      "mutation { registerUser { token } }"
     );
     vi.spyOn(GraphQLClient.prototype, "request").mockRejectedValueOnce(
       clientError
