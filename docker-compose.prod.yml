@@ -1,0 +1,95 @@
+services:
+  postgres-db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-reliquary-tower-db}
+      POSTGRES_USER: ${POSTGRES_USER:-reliquary}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    ports:
+      # Localhost-only binding: unreachable from the public internet,
+      # available on the VPS (or via SSH tunnel) for Scryfall sync & pg_dump backups.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-reliquary} -d ${POSTGRES_DB:-reliquary-tower-db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mtg-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  server:
+    image: ghcr.io/equintanilla20/reliquary-tower:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    mem_limit: 1200m
+    ports:
+      # Localhost-only binding for local health checks; external traffic enters via Caddy.
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-db:5432/${POSTGRES_DB:-reliquary-tower-db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-reliquary}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-86400}
+      JWT_ISSUER: ${JWT_ISSUER:-reliquary-tower}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:?APP_CORS_ALLOWED_ORIGINS is required}
+      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=70.0}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 35s
+    networks:
+      - mtg-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    depends_on:
+      - server
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - mtg-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  postgres_data:
+    name: reliquary_postgres_data
+  caddy_data:
+    name: reliquary_caddy_data
+  caddy_config:
+    name: reliquary_caddy_config
+
+networks:
+  mtg-network:
+    driver: bridge

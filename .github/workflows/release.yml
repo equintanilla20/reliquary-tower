@@ -1,0 +1,200 @@
+name: Production Release
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+jobs:
+  verify-frontend:
+    if: github.actor == 'equintanilla20'
+    runs-on: self-hosted
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ./frontend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit and component tests
+        run: npm test
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Build Next.js production bundle
+        run: npm run build
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install chromium
+
+      - name: Run Playwright E2E tests
+        run: npm run test:e2e
+
+  build-and-push-backend:
+    if: github.actor == 'equintanilla20'
+    runs-on: self-hosted
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Run Unit Tests
+        working-directory: ./server
+        run: mvn test
+
+      - name: Build with Maven
+        working-directory: ./server
+        run: mvn clean package -DskipTests
+
+      - name: Build and push linux/amd64 Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./server/
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+            ghcr.io/${{ github.repository }}:latest
+
+  deploy-backend:
+    if: github.actor == 'equintanilla20'
+    needs: [verify-frontend, build-and-push-backend]
+    runs-on: self-hosted
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy tagged backend image to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_DEPLOY_DIR: ${{ secrets.VPS_DEPLOY_DIR || '/opt/reliquary-tower' }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          KEY_FILE="$RUNNER_TEMP/vps_deploy_key"
+          KNOWN_HOSTS="$RUNNER_TEMP/known_hosts"
+          trap 'rm -f "$KEY_FILE" "$KNOWN_HOSTS"' EXIT
+
+          printf '%s\n' "$VPS_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          SSH_OPTS="-i $KEY_FILE -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$KNOWN_HOSTS -o BatchMode=yes"
+
+          ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" "mkdir -p '$VPS_DEPLOY_DIR/deploy'"
+          scp $SSH_OPTS docker-compose.prod.yml "$VPS_USER@$VPS_HOST:$VPS_DEPLOY_DIR/docker-compose.prod.yml"
+          scp $SSH_OPTS deploy/Caddyfile "$VPS_USER@$VPS_HOST:$VPS_DEPLOY_DIR/deploy/Caddyfile"
+
+          printf '%s\n' "$GHCR_TOKEN" | ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" \
+            "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+
+          ssh $SSH_OPTS "$VPS_USER@$VPS_HOST" \
+            "IMAGE_TAG='$IMAGE_TAG' VPS_DEPLOY_DIR='$VPS_DEPLOY_DIR' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$VPS_DEPLOY_DIR"
+
+          if [ ! -f .env ]; then
+            echo "ERROR: $VPS_DEPLOY_DIR/.env is missing on VPS. Create it from .env.prod.example before releasing." >&2
+            exit 1
+          fi
+
+          if grep -q '^IMAGE_TAG=' .env; then
+            sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/" .env && rm -f .env.bak
+          else
+            printf '\nIMAGE_TAG=%s\n' "$IMAGE_TAG" >> .env
+          fi
+
+          docker compose -f docker-compose.prod.yml pull server
+          docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+          echo "Waiting for backend health check..."
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/actuator/health | grep -q '"status":"UP"'; then
+              echo "Backend is healthy on tag $IMAGE_TAG!"
+              docker image prune -f >/dev/null 2>&1 || true
+              exit 0
+            fi
+            sleep 3
+          done
+
+          echo "ERROR: Backend failed to report UP after 60s." >&2
+          docker compose -f docker-compose.prod.yml logs --tail=50 server >&2
+          exit 1
+          REMOTE
+
+  deploy-frontend:
+    if: github.actor == 'equintanilla20'
+    needs: [verify-frontend, deploy-backend]
+    runs-on: self-hosted
+    permissions:
+      contents: read
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@69.10.0
+
+      - name: Pull Vercel Production Environment
+        run: vercel pull --yes --environment=production
+
+      - name: Build Production Bundle
+        run: vercel build --prod
+
+      - name: Deploy Prebuilt Bundle to Vercel Production
+        run: vercel deploy --prebuilt --prod
