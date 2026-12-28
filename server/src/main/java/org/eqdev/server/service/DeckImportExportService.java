@@ -75,15 +75,33 @@ public class DeckImportExportService {
         List<String> unmatchedLines = new ArrayList<>(parsed.invalidLines());
 
         Map<String, List<Card>> cardsByNameLower = new HashMap<>();
+        Map<String, List<Card>> cardsByFlavorLower = new HashMap<>();
         if (!parsed.parsedLines().isEmpty()) {
-            Set<String> cardNamesLower = parsed.parsedLines().stream()
-                .map(line -> line.cardName().toLowerCase(Locale.ROOT))
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+            Set<String> lookupNamesLower = new LinkedHashSet<>();
+            for (DeckListParser.ParsedLine line : parsed.parsedLines()) {
+                String lower = line.cardName().toLowerCase(Locale.ROOT);
+                lookupNamesLower.add(lower);
+                if (lower.contains("//")) {
+                    for (String part : lower.split("//")) {
+                        String trimmedPart = part.trim();
+                        if (!trimmedPart.isEmpty()) {
+                            lookupNamesLower.add(trimmedPart);
+                        }
+                    }
+                }
+            }
 
-            for (Card card : cardRepository.findByCardNamesIgnoreCase(cardNamesLower)) {
+            for (Card card : cardRepository.findByCardNamesIgnoreCase(lookupNamesLower)) {
                 if (card.getCardName() != null) {
                     cardsByNameLower
                         .computeIfAbsent(card.getCardName().toLowerCase(Locale.ROOT), ignored -> new ArrayList<>())
+                        .add(card);
+                }
+            }
+            for (Card card : cardRepository.findByFlavorNamesIgnoreCase(lookupNamesLower)) {
+                if (card.getFlavorName() != null) {
+                    cardsByFlavorLower
+                        .computeIfAbsent(card.getFlavorName().toLowerCase(Locale.ROOT), ignored -> new ArrayList<>())
                         .add(card);
                 }
             }
@@ -97,11 +115,30 @@ public class DeckImportExportService {
             String nameKey = line.cardName().toLowerCase(Locale.ROOT);
             List<Card> candidates = cardsByNameLower.get(nameKey);
 
+            if (candidates == null || candidates.isEmpty()) {
+                candidates = cardsByFlavorLower.get(nameKey);
+            }
+
+            if ((candidates == null || candidates.isEmpty()) && line.cardName().contains("//")) {
+                // Support "Flavor Name // Oracle Name" exports where each side is a single-faced name
+                for (String part : line.cardName().split("//")) {
+                    String partKey = part.trim().toLowerCase(Locale.ROOT);
+                    if (partKey.isEmpty()) continue;
+                    candidates = cardsByFlavorLower.get(partKey);
+                    if (candidates != null && !candidates.isEmpty()) break;
+                    candidates = cardsByNameLower.get(partKey);
+                    if (candidates != null && !candidates.isEmpty()) break;
+                }
+            }
+
             if ((candidates == null || candidates.isEmpty()) && !line.cardName().contains("//")) {
-                candidates = frontFaceCache.computeIfAbsent(
-                    nameKey,
-                    ignored -> cardRepository.findByFrontFaceNameIgnoreCase(line.cardName())
-                );
+                candidates = frontFaceCache.computeIfAbsent(nameKey, ignored -> {
+                    List<Card> byOracleFront = cardRepository.findByFrontFaceNameIgnoreCase(line.cardName());
+                    if (byOracleFront != null && !byOracleFront.isEmpty()) {
+                        return byOracleFront;
+                    }
+                    return cardRepository.findByFrontFaceFlavorNameIgnoreCase(line.cardName());
+                });
             }
 
             if (candidates == null || candidates.isEmpty()) {
@@ -109,7 +146,7 @@ public class DeckImportExportService {
                 continue;
             }
 
-            Card chosen = selectPreferredPrinting(candidates, line.setCode());
+            Card chosen = selectPreferredPrinting(candidates, line.setCode(), line.collectorNumber());
             EntryKey key = new EntryKey(chosen.getCardId(), line.zone());
             aggregated.merge(
                 key,
@@ -188,24 +225,54 @@ public class DeckImportExportService {
         return String.join("\n\n", sections);
     }
 
-    private Card selectPreferredPrinting(List<Card> candidates, String requestedSetCode) {
+    private Card selectPreferredPrinting(
+        List<Card> candidates,
+        String requestedSetCode,
+        String requestedCollectorNumber
+    ) {
         Comparator<Card> byLowestCardId = Comparator.comparing(
             Card::getCardId,
             Comparator.nullsLast(Comparator.naturalOrder())
         );
 
         if (requestedSetCode != null && !requestedSetCode.isBlank()) {
-            Optional<Card> exactSetMatch = candidates.stream()
+            List<Card> setMatches = candidates.stream()
                 .filter(c -> c.getCardSet() != null && c.getCardSet().equalsIgnoreCase(requestedSetCode))
-                .min(byLowestCardId);
-            if (exactSetMatch.isPresent()) {
-                return exactSetMatch.get();
+                .toList();
+
+            if (!setMatches.isEmpty()) {
+                if (requestedCollectorNumber != null && !requestedCollectorNumber.isBlank()) {
+                    Optional<Card> exactCollector = setMatches.stream()
+                        .filter(c -> c.getCollectorNumber() != null
+                            && c.getCollectorNumber().equalsIgnoreCase(requestedCollectorNumber))
+                        .min(byLowestCardId);
+                    if (exactCollector.isPresent()) {
+                        return exactCollector.get();
+                    }
+
+                    String normalizedReq = stripCollectorSymbols(requestedCollectorNumber);
+                    Optional<Card> normalizedCollector = setMatches.stream()
+                        .filter(c -> c.getCollectorNumber() != null
+                            && stripCollectorSymbols(c.getCollectorNumber()).equalsIgnoreCase(normalizedReq))
+                        .min(byLowestCardId);
+                    if (normalizedCollector.isPresent()) {
+                        return normalizedCollector.get();
+                    }
+                }
+
+                return setMatches.stream()
+                    .min(byLowestCardId)
+                    .orElse(setMatches.get(0));
             }
         }
 
         return candidates.stream()
             .min(byLowestCardId)
             .orElse(candidates.get(0));
+    }
+
+    private String stripCollectorSymbols(String collectorNumber) {
+        return collectorNumber.replaceAll("[★☆†‡]", "").trim();
     }
 
     private String zoneHeader(DeckZone zone) {

@@ -116,6 +116,10 @@ type Card {
     scryfallId: ID
     """Card name (for double-faced cards, faces are separated by ` // `)."""
     cardName: String!
+    """Alternate printed reskin/Universes Beyond flavor name (e.g. Secret Lair or Box Topper reskins), if present."""
+    flavorName: String
+    """Set collector number (e.g. `1744`, `369`, `1512★`), if synced from Scryfall."""
+    collectorNumber: String
     """Rarity tier (e.g. `common`, `uncommon`, `rare`, `mythic`)."""
     cardRarity: String
     """Full MTG type line (e.g. `Legendary Creature — Elf Druid`)."""
@@ -358,7 +362,7 @@ type UserInventory {
 Optional filter criteria for `searchCards`. All non-null fields are combined with logical AND.
 """
 input CardFilter {
-    """Case-insensitive substring match against `cardName`."""
+    """Case-insensitive substring match against `cardName` or `flavorName`."""
     cardName: String
     """Case-insensitive exact match against `cardRarity` (e.g. `rare`, `mythic`)."""
     cardRarity: String
@@ -486,7 +490,7 @@ type Query {
     """
     searchCards(filter: CardFilter!, page: Int!, size: Int!): [Card!]!
     """
-    [Public] Paginated case-insensitive substring search by cardName (includes all printings).
+    [Public] Paginated case-insensitive substring search by `cardName` or `flavorName` (includes all printings).
     page >= 0 (default 0), 1 <= size <= 100 (default 20).
     """
     searchCardsByName(cardName: String!, page: Int = 0, size: Int = 20): [Card!]!
@@ -568,9 +572,10 @@ type Mutation {
         quantity: Int
     ): Deck!
     """
-    [Authenticated, Owner] Bulk-imports cards from Arena / Moxfield text into a deck in a single transaction.
+    [Authenticated, Owner] Bulk-imports cards from Arena / Moxfield / Archidekt text into a deck in a single transaction.
     Supports section headers (`Commander`, `Deck`/`Mainboard`, `Sideboard`, `Maybeboard`), `4x` prefixes,
-    optional `(SET)` codes & collector numbers, `SB:` prefixes, and split/DFC names.
+    optional `(SET)` codes & collector numbers (including Secret Lair symbols), foil/category markers, `SB:` prefixes,
+    split/DFC names, and reskin `flavorName` matching. Prefers exact `(SET, collectorNumber)` -> `(SET)` -> default printing.
     When `replaceExisting` is true, existing deck cards are replaced; otherwise quantities are merged.
     Unparseable or unknown lines are returned in `unmatchedLines` without aborting valid cards.
     """

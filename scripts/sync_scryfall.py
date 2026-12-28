@@ -50,6 +50,8 @@ EXCLUDED_LAYOUTS = frozenset({
 CARD_COLUMNS = (
     "scryfall_id",
     "card_name",
+    "flavor_name",
+    "collector_number",
     "card_rarity",
     "card_type",
     "cmc",
@@ -87,6 +89,19 @@ def _extract_image_uris(raw: dict[str, Any]) -> dict[str, str]:
         if isinstance(face_uris, dict) and face_uris:
             return face_uris
     return {}
+
+
+def _extract_flavor_name(raw: dict[str, Any]) -> Optional[str]:
+    flavor_name = raw.get("flavor_name")
+    if isinstance(flavor_name, str) and flavor_name.strip():
+        return flavor_name.strip()
+    faces = raw.get("card_faces") or []
+    face_flavors = [
+        face.get("flavor_name", "").strip()
+        for face in faces
+        if isinstance(face.get("flavor_name"), str) and face.get("flavor_name", "").strip()
+    ]
+    return " // ".join(face_flavors) if face_flavors else None
 
 
 def _extract_card_type(raw: dict[str, Any]) -> Optional[str]:
@@ -151,6 +166,8 @@ def parse_card(raw: dict[str, Any]) -> tuple[Any, ...]:
     return (
         raw["id"],
         raw["name"],
+        _extract_flavor_name(raw),
+        raw.get("collector_number"),
         raw.get("rarity"),
         _extract_card_type(raw),
         cmc,

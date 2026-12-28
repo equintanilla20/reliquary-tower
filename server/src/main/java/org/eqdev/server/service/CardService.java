@@ -40,7 +40,9 @@ public class CardService {
 
     public List<CardResponse> searchCardsByName(String cardName, int page, int size) {
         Pageable pageable = PageRequest.of(page, size, SORT_BY_CARD_NAME);
-        return cardRepository.findByCardNameContainingIgnoreCase(cardName, pageable).stream()
+        return cardRepository
+            .findByCardNameContainingIgnoreCaseOrFlavorNameContainingIgnoreCase(cardName, cardName, pageable)
+            .stream()
             .map(CardResponse::from)
             .toList();
     }

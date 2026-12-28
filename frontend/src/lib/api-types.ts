@@ -60,6 +60,8 @@ export interface Card {
   cardId: string;
   scryfallId: string | null;
   cardName: string;
+  flavorName?: string | null;
+  collectorNumber?: string | null;
   cardRarity: string | null;
   cardType: string | null;
   cmc: number | null;

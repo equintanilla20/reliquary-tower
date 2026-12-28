@@ -18,6 +18,8 @@ export const CARD_BY_ID_QUERY = /* GraphQL */ `
       cardId
       scryfallId
       cardName
+      flavorName
+      collectorNumber
       cardRarity
       cardType
       cmc
@@ -48,6 +50,8 @@ export const CARD_PRINTINGS_AND_DECKS_QUERY = /* GraphQL */ `
       cardId
       scryfallId
       cardName
+      flavorName
+      collectorNumber
       cardRarity
       cardSet
       cardSetName

@@ -113,6 +113,45 @@ class DeckImportExportServiceTest {
     }
 
     @Test
+    void importDeckList_ResolvesSecretLairAndBoxTopperFlavorNamesAndExactCollectorNumbers() {
+        Card sinister = buildCard(100L, "Endrek Sahr, Master Breeder", "sld");
+        sinister.setFlavorName("Mister Sinister, Hubris Unbound");
+        sinister.setCollectorNumber("1744");
+
+        Card osgiliath = buildCard(101L, "Kor Haven", "ltc");
+        osgiliath.setFlavorName("Osgiliath, Fallen Capital");
+        osgiliath.setCollectorNumber("369");
+
+        Card solSldA = buildCard(102L, "Sol Ring", "sld");
+        solSldA.setCollectorNumber("1494");
+
+        Card solSldB = buildCard(103L, "Sol Ring", "sld");
+        solSldB.setCollectorNumber("1512");
+
+        when(deckRepository.findWithCardsByDeckId(10L)).thenReturn(Optional.of(deck));
+        when(cardRepository.findByCardNamesIgnoreCase(anyCollection())).thenReturn(List.of(solSldA, solSldB));
+        when(cardRepository.findByFlavorNamesIgnoreCase(anyCollection())).thenReturn(List.of(sinister, osgiliath));
+        when(deckRepository.save(any(Deck.class))).thenReturn(deck);
+
+        String text = """
+            Deck
+            1 Mister Sinister, Hubris Unbound (SLD) 1744 *F*
+            1 Osgiliath, Fallen Capital (LTC) 369 [Land]
+            1 Sol Ring (SLD) 1512†
+            """;
+
+        DeckImportResultResponse result = service.importDeckList(10L, text, false, 1L);
+
+        assertEquals(3, result.importedCount());
+        assertTrue(result.unmatchedLines().isEmpty());
+        assertEquals(3, result.deck().cards().size());
+        assertTrue(result.deck().cards().stream().anyMatch(c -> c.cardId().equals(100L)));
+        assertTrue(result.deck().cards().stream().anyMatch(c -> c.cardId().equals(101L)));
+        // Exact collector number (1512† normalized -> 1512) picked cardId 103 instead of lower cardId 102
+        assertTrue(result.deck().cards().stream().anyMatch(c -> c.cardId().equals(103L)));
+    }
+
+    @Test
     void importDeckList_NonOwner_ShouldThrowDeckAccessDeniedException() {
         when(deckRepository.findWithCardsByDeckId(10L)).thenReturn(Optional.of(deck));
 

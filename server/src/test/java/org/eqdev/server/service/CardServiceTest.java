@@ -43,7 +43,8 @@ public class CardServiceTest {
         heartfireHero.setCardId(1L);
         heartfireHero.setCardName("Heartfire Hero");
 
-        when(cardRepository.findByCardNameContainingIgnoreCase(anyString(), any(Pageable.class)))
+        when(cardRepository.findByCardNameContainingIgnoreCaseOrFlavorNameContainingIgnoreCase(
+            anyString(), anyString(), any(Pageable.class)))
             .thenReturn(List.of(heartfireHero));
 
         List<CardResponse> results = cardService.searchCardsByName("Heartfire Hero", 0, 1);
@@ -51,7 +52,9 @@ public class CardServiceTest {
         assertEquals(1, results.size());
         assertEquals("Heartfire Hero", results.get(0).cardName());
 
-        verify(cardRepository, times(1)).findByCardNameContainingIgnoreCase(eq("Heartfire Hero"), any(Pageable.class));
+        verify(cardRepository, times(1))
+            .findByCardNameContainingIgnoreCaseOrFlavorNameContainingIgnoreCase(
+                eq("Heartfire Hero"), eq("Heartfire Hero"), any(Pageable.class));
     }
 
     @Test
