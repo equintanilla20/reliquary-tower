@@ -1,5 +1,16 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CollectionHubView } from "@/components/collection/CollectionHubView";
+
+export const metadata: Metadata = {
+  title: "Collection",
+  description:
+    "Manage your personal Magic: The Gathering decks, card inventory, and account.",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 function CollectionFallback() {
   return (
