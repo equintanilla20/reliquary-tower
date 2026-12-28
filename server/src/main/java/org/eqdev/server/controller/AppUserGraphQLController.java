@@ -1,6 +1,7 @@
 package org.eqdev.server.controller;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.eqdev.server.dto.LoginRequest;
 import org.eqdev.server.dto.RegisterUser;
@@ -76,6 +77,12 @@ public class AppUserGraphQLController {
         int pageSize = size != null ? size : 10;
         log.debug("GraphQL Query received: searchUsers page={}, size={}", pageNum, pageSize);
         return appUserService.searchUsers(query, pageNum, pageSize);
+    }
+
+    @QueryMapping
+    public Optional<PublicUserResponse> publicUserByUsername(@Argument @NotBlank String username) {
+        log.debug("GraphQL Query received: publicUserByUsername");
+        return appUserService.findPublicUserByUsername(username);
     }
 
     @MutationMapping

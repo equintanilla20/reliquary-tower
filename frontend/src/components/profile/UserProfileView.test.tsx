@@ -23,6 +23,19 @@ describe("UserProfileView", () => {
   it("displays public decks for a user and supports format filtering", async () => {
     const user = userEvent.setup();
     mockGraphqlRequest.mockResolvedValueOnce({
+      publicUserByUsername: {
+        id: "4",
+        username: "ral_zarek",
+        avatarCard: {
+          cardId: "88",
+          cardName: "Ral Zarek",
+          cardType: "Legendary Planeswalker — Ral",
+          cardSet: "dgm",
+          cardSetName: "Dragon's Maze",
+          artist: "Eric Deschamps",
+          artCropUri: "https://cards.scryfall.io/art_crop/front/ral.jpg",
+        },
+      },
       allDecksForUser: [
         {
           deckId: "10",
@@ -56,6 +69,9 @@ describe("UserProfileView", () => {
     expect(
       await screen.findByRole("heading", { name: "@ral_zarek" })
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: /ral_zarek avatar \(Ral Zarek\)/i })
+    ).toHaveAttribute("src", expect.stringContaining("ral.jpg"));
     expect(screen.getByText("Izzet Spells")).toBeInTheDocument();
     expect(screen.getByText("Niv-Mizzet EDH")).toBeInTheDocument();
 

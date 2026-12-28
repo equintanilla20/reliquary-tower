@@ -17,5 +17,13 @@ public record UpdateUserProfile(
         regexp = "^(?=.*[A-Za-z])(?=.*\\d)(?=.*[^A-Za-z0-9\\s]).+$",
         message = "Password must include at least one letter, one digit, and one symbol"
     )
-    String password
-) {}
+    String password,
+
+    Long avatarCardId,
+
+    Boolean clearAvatar
+) {
+    public UpdateUserProfile(String username, String email, String password) {
+        this(username, email, password, null, null);
+    }
+}

@@ -72,7 +72,7 @@ Authorization: Bearer <token>
 
 | Access Level | Operations |
 | :--- | :--- |
-| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `searchUsers`, `publicDecks`, `publicDecksContainingCard`, `deckById`, `validateDeck`, `deckStats`, `exportDeckList`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
+| **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `searchAvatarCards`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `searchUsers`, `publicUserByUsername`, `publicDecks`, `publicDecksContainingCard`, `deckById`, `validateDeck`, `deckStats`, `exportDeckList`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
 | **Authenticated** (`ROLE_USER` or `ROLE_ADMIN`) | **Queries:** `me`, `myDecks`, `myInventory`, `deckOwnership`<br>**Mutations:** `updateUserProfile`, `deleteAccount`, `createDeck`, `addCardToInventory`, `updateInventoryQuantity`, `removeCardFromInventory` |
 | **Authenticated + Resource Owner** | **Mutations:** `updateDeck`, `deleteDeck`, `addCardToDeck`, `removeCardFromDeck`, `moveCardZone`, `changeDeckCardPrinting`, `importDeckList` |
 | **Admin Only** (`ROLE_ADMIN`) | **Queries:** `allUsers`, `userByUsername`, `userByEmail`, `allDecks` |
@@ -119,7 +119,8 @@ GraphQL application errors are returned with **HTTP `200`** and a standard Graph
 ### `User`, `PublicUser` & `AuthPayload`
 - `User.id` is serialized as a GraphQL `ID!` (string representation of a numeric `Long`).
 - `User.role` is normalized with the `ROLE_` prefix (e.g. `"ROLE_USER"`, `"ROLE_ADMIN"`).
-- `PublicUser` exposes only `id` and `username` for public user discovery (`searchUsers`) without leaking email addresses or roles.
+- `User.avatarCard` and `PublicUser.avatarCard` optionally reference a Planeswalker or Legendary Creature `Card` printing whose `artCropUri` is used as the user's profile avatar.
+- `PublicUser` exposes only `id`, `username`, and `avatarCard` for public user discovery (`searchUsers`, `publicUserByUsername`) without leaking email addresses or roles.
 - `AuthPayload.tokenType` is always `"Bearer"`.
 
 ### `Card` & `LegalityEntry`
@@ -169,7 +170,7 @@ GraphQL application errors are returned with **HTTP `200`** and a standard Graph
 | :--- | :--- | :--- | :--- |
 | `registerUser(input: RegisterUserInput!)` | Public | `username`: non-blank, 3–32 chars, unique<br>`email`: non-blank, valid email, max 255 chars, unique<br>`password`: non-blank, 8–128 chars, must include ≥1 letter, ≥1 digit, and ≥1 symbol | `AuthPayload!`. Creates a `ROLE_USER` account with BCrypt-hashed password and returns a signed JWT. Fails with `BAD_REQUEST` if username or email already exists. |
 | `login(input: LoginInput!)` | Public | `usernameOrEmail`: non-blank<br>`password`: non-blank<br>`rememberMe`: optional `Boolean` (default `false`) | `AuthPayload!`. Looks up by username first, then email. Issues a 24-hour JWT by default or a 30-day JWT when `rememberMe: true` (reflected in `expiresIn`). Fails with `UNAUTHORIZED` (`"Invalid username or password"`) on mismatch. |
-| `updateUserProfile(input: UpdateUserInput!)` | Authenticated | All fields optional (partial update):<br>`username`: 3–32 chars, unique<br>`email`: valid email, max 255 chars, unique<br>`password`: 8–128 chars, must include ≥1 letter, ≥1 digit, and ≥1 symbol | `User!`. Updates only non-null fields for the authenticated user (derived from JWT `sub`). Fails with `BAD_REQUEST` on duplicate username/email or validation errors. |
+| `updateUserProfile(input: UpdateUserInput!)` | Authenticated | All fields optional (partial update):<br>`username`: 3–32 chars, unique<br>`email`: valid email, max 255 chars, unique<br>`password`: 8–128 chars, must include ≥1 letter, ≥1 digit, and ≥1 symbol<br>`avatarCardId`: optional `ID` of a Planeswalker or Legendary Creature printing with `artCropUri`<br>`clearAvatar`: optional `Boolean` (`true` resets avatar to `null`; cannot be combined with `avatarCardId`) | `User!`. Updates only non-null fields for the authenticated user (derived from JWT `sub`). Fails with `NOT_FOUND` if `avatarCardId` does not exist, or `BAD_REQUEST` on duplicate username/email, invalid avatar card type/artwork, conflicting `avatarCardId` + `clearAvatar`, or validation errors. |
 | `deleteAccount` | Authenticated | None (user derived from JWT `sub`) | `Boolean!`. Permanently deletes the authenticated user's account and returns `true`. Fails with `NOT_FOUND` if the user no longer exists. |
 
 #### Queries
@@ -181,6 +182,7 @@ GraphQL application errors are returned with **HTTP `200`** and a standard Graph
 | `userByUsername(username: String!)` | Admin | `username`: non-blank | `User`. Throws `NOT_FOUND` if no user matches. |
 | `userByEmail(email: String!)` | Admin | `email`: non-blank, valid email | `User`. Throws `NOT_FOUND` if no user matches. |
 | `searchUsers(query: String!, page: Int = 0, size: Int = 10)` | Public | `query`: non-blank<br>`page`: `>= 0` (default `0`)<br>`size`: `1..100` (default `10`) | `[PublicUser!]!`. Case-insensitive substring search on `username`, sorted alphabetically. Never exposes emails or roles. |
+| `publicUserByUsername(username: String!)` | Public | `username`: non-blank | `PublicUser` (nullable). Returns the user's public profile (`id`, `username`, `avatarCard`) by exact username, or `null` if not found. Never exposes emails or roles. |
 
 ---
 
@@ -197,6 +199,7 @@ All card queries are **public** and sorted by `cardName` ascending.
 | `allCards(page: Int!, size: Int!)` | `page`: `>= 0`<br>`size`: `1..100` | `[Card!]!`. Paginated list of **all printings** (reprints included). |
 | `searchCards(filter: CardFilter!, page: Int!, size: Int!)` | `filter`: `CardFilter!` (`cmc >= 0.0` if set)<br>`page`: `>= 0`<br>`size`: `1..100` | `[Card!]!`. Combines all non-null filter fields with logical **AND**, **deduplicates reprints to one representative printing per `cardName` (lowest `cardId`) in SQL before pagination**, and sorts by `cardName` ascending. |
 | `searchCardsByName(cardName: String!, page: Int = 0, size: Int = 20)` | `cardName`: non-blank<br>`page`: `>= 0` (default `0`)<br>`size`: `1..100` (default `20`) | `[Card!]!`. Case-insensitive substring match against `cardName` or `flavorName`. **Includes all printings** (not deduplicated). |
+| `searchAvatarCards(query: String!, page: Int = 0, size: Int = 24)` | `query`: non-blank<br>`page`: `>= 0` (default `0`)<br>`size`: `1..100` (default `24`) | `[Card!]!`. Case-insensitive substring match against `cardName` or `flavorName` restricted to **Planeswalker and Legendary Creature printings with non-blank `artCropUri`**, sorted by `cardName`, `cardSet`, and `cardId`. Includes individual printings so users can select alternate artwork. |
 
 #### `CardFilter` Semantics
 - `cardName`: case-insensitive substring match against `cardName` or `flavorName` (`ILIKE %value%`).

@@ -2,6 +2,7 @@ package org.eqdev.server.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.eqdev.server.dto.LoginRequest;
 import org.eqdev.server.dto.RegisterUser;
@@ -9,11 +10,14 @@ import org.eqdev.server.dto.UpdateUserProfile;
 import org.eqdev.server.dto.response.AuthResponse;
 import org.eqdev.server.dto.response.PublicUserResponse;
 import org.eqdev.server.dto.response.UserResponse;
+import org.eqdev.server.exception.CardNotFoundException;
 import org.eqdev.server.exception.DuplicateResourceException;
 import org.eqdev.server.exception.InvalidCredentialsException;
 import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
+import org.eqdev.server.model.Card;
 import org.eqdev.server.repository.AppUserRepository;
+import org.eqdev.server.repository.CardRepository;
 import org.eqdev.server.security.JwtService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,15 +31,18 @@ import lombok.extern.slf4j.Slf4j;
 @Transactional
 public class AppUserService {
     private final AppUserRepository userRepository;
+    private final CardRepository cardRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
     public AppUserService(
         AppUserRepository userRepository,
+        CardRepository cardRepository,
         PasswordEncoder passwordEncoder,
         JwtService jwtService
     ) {
         this.userRepository = userRepository;
+        this.cardRepository = cardRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
@@ -107,6 +114,25 @@ public class AppUserService {
             user.setPassword(passwordEncoder.encode(input.password()));
             updatedFields.add("password");
         }
+        boolean clearAvatar = Boolean.TRUE.equals(input.clearAvatar());
+        if (clearAvatar && input.avatarCardId() != null) {
+            throw new IllegalArgumentException("Cannot specify both avatarCardId and clearAvatar");
+        }
+        if (clearAvatar) {
+            user.setAvatarCard(null);
+            updatedFields.add("avatarCard");
+        } else if (input.avatarCardId() != null) {
+            Card avatarCard = cardRepository.findCardByCardId(input.avatarCardId())
+                .orElseThrow(() -> new CardNotFoundException("Card with ID " + input.avatarCardId() + " not found"));
+            if (!CardService.isEligibleAvatarType(avatarCard.getCardType())) {
+                throw new IllegalArgumentException("Avatar card must be a Planeswalker or Legendary Creature");
+            }
+            if (avatarCard.getArtCropUri() == null || avatarCard.getArtCropUri().isBlank()) {
+                throw new IllegalArgumentException("Selected card printing does not have artwork available");
+            }
+            user.setAvatarCard(avatarCard);
+            updatedFields.add("avatarCard");
+        }
         UserResponse saved = UserResponse.from(userRepository.save(user));
         log.info("User profile updated: userId={}, fieldsChanged={}", userId, updatedFields);
         return saved;
@@ -131,6 +157,12 @@ public class AppUserService {
         AppUser user = userRepository.findByEmail(email)
             .orElseThrow(() -> new UserNotFoundException("User with email " + email + " not found"));
         return UserResponse.from(user);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<PublicUserResponse> findPublicUserByUsername(String username) {
+        return userRepository.findByUsername(username.trim())
+            .map(PublicUserResponse::from);
     }
 
     @Transactional(readOnly = true)

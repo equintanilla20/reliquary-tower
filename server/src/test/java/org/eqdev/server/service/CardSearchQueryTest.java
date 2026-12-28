@@ -114,6 +114,39 @@ class CardSearchQueryTest {
         assertEquals("sld", sinisterResults.get(0).cardSet());
     }
 
+    @Test
+    void searchAvatarCards_ShouldReturnPlaneswalkerAndLegendaryCreaturePrintingsWithArtOnly() {
+        Card jaceWwk = card("Jace, the Mind Sculptor", "mythic", "Legendary Planeswalker — Jace", 4.0, "U", "U", "wwk", "Worldwake");
+        jaceWwk.setArtCropUri("https://cards.scryfall.io/art_crop/jace-wwk.jpg");
+
+        Card jace2xm = card("Jace, the Mind Sculptor", "mythic", "Legendary Planeswalker — Jace", 4.0, "U", "U", "2xm", "Double Masters");
+        jace2xm.setArtCropUri("https://cards.scryfall.io/art_crop/jace-2xm.jpg");
+
+        Card jaceNoArt = card("Jace, Unraveler of Secrets", "mythic", "Legendary Planeswalker — Jace", 5.0, "U", "U", "soi", "Shadows over Innistrad");
+        jaceNoArt.setArtCropUri(null);
+
+        Card jaceSpell = card("Jace's Ingenuity", "uncommon", "Instant", 5.0, "U", "U", "m15", "Magic 2015");
+        jaceSpell.setArtCropUri("https://cards.scryfall.io/art_crop/ingenuity.jpg");
+
+        Card legendaryLandDfc = card("Jace's Sanctum // Elemental", "rare", "Legendary Land // Creature — Elemental", 0.0, null, null, "tst", "Test");
+        legendaryLandDfc.setArtCropUri("https://cards.scryfall.io/art_crop/dfc.jpg");
+
+        Card misterSinister = card("Endrek Sahr, Master Breeder", "rare", "Legendary Creature — Human Wizard", 5.0, "B", "B", "sld", "Secret Lair Drop");
+        misterSinister.setFlavorName("Mister Sinister, Hubris Unbound");
+        misterSinister.setArtCropUri("https://cards.scryfall.io/art_crop/sinister.jpg");
+
+        cardRepository.saveAll(List.of(jaceWwk, jace2xm, jaceNoArt, jaceSpell, legendaryLandDfc, misterSinister));
+
+        List<CardResponse> jaceResults = cardService.searchAvatarCards("jace", 0, 24);
+        assertEquals(2, jaceResults.size());
+        assertEquals(List.of("2xm", "wwk"), jaceResults.stream().map(CardResponse::cardSet).toList());
+
+        List<CardResponse> sinisterResults = cardService.searchAvatarCards("mister sinister", 0, 24);
+        assertEquals(1, sinisterResults.size());
+        assertEquals("Endrek Sahr, Master Breeder", sinisterResults.get(0).cardName());
+        assertEquals("sld", sinisterResults.get(0).cardSet());
+    }
+
     private Card card(
         String name,
         String rarity,

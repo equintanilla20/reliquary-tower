@@ -35,6 +35,9 @@ describe("TopNav & Auth flow", () => {
     expect(await screen.findByRole("button", { name: "Log in" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign up" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Collection" })).not.toBeInTheDocument();
+    expect(screen.getByText(/© 2026 Ezekiel Quintanilla/i)).toBeInTheDocument();
+    expect(screen.getByText(/unofficial Fan Content permitted under the Fan Content Policy/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Scryfall" })).toHaveAttribute("href", "https://scryfall.com");
   });
 
   it("hydrates an authenticated session, reveals Collection, and logs out cleanly", async () => {
@@ -46,6 +49,15 @@ describe("TopNav & Auth flow", () => {
         username: "jace_beleren",
         email: "jace@example.com",
         role: "ROLE_USER",
+        avatarCard: {
+          cardId: "50",
+          cardName: "Jace, the Mind Sculptor",
+          cardType: "Legendary Planeswalker — Jace",
+          cardSet: "wwk",
+          cardSetName: "Worldwake",
+          artist: "Jason Chan",
+          artCropUri: "https://cards.scryfall.io/art_crop/front/jace.jpg",
+        },
       },
     });
 
@@ -56,9 +68,11 @@ describe("TopNav & Auth flow", () => {
     );
 
     expect(await screen.findByRole("link", { name: "Collection" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "jace_beleren" })).toHaveAttribute(
-      "href",
-      "/users/jace_beleren"
+    const profileLink = screen.getByRole("link", { name: "jace_beleren" });
+    expect(profileLink).toHaveAttribute("href", "/users/jace_beleren");
+    expect(profileLink.querySelector("img")).toHaveAttribute(
+      "src",
+      expect.stringContaining("jace.jpg")
     );
     expect(screen.queryByRole("button", { name: "Log in" })).not.toBeInTheDocument();
 

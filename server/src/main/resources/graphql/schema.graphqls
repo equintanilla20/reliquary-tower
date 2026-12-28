@@ -80,16 +80,20 @@ type User {
     email: String!
     """Security role assigned to the user (e.g. ROLE_USER, ROLE_ADMIN)."""
     role: String!
+    """Optional Planeswalker or Legendary Creature card printing used as the user's profile avatar."""
+    avatarCard: Card
 }
 
 """
-Publicly visible user summary returned by public user search (never exposes email or role).
+Publicly visible user summary returned by public user search and profile lookup (never exposes email or role).
 """
 type PublicUser {
     """Unique numeric identifier for the user."""
     id: ID!
     """Unique public username."""
     username: String!
+    """Optional Planeswalker or Legendary Creature card printing used as the user's profile avatar."""
+    avatarCard: Card
 }
 
 """
@@ -416,6 +420,10 @@ input UpdateUserInput {
     email: String
     """New password (8-128 characters, must include at least one letter, one digit, and one symbol; stored BCrypt-hashed)."""
     password: String
+    """Card printing ID for a Planeswalker or Legendary Creature with art crop to set as profile avatar. Cannot be combined with clearAvatar=true."""
+    avatarCardId: ID
+    """When true, clears the user's profile avatar back to default. Cannot be combined with avatarCardId."""
+    clearAvatar: Boolean
 }
 
 # QUERIES
@@ -434,6 +442,11 @@ type Query {
     Never exposes email addresses or security roles. page >= 0 (default 0), 1 <= size <= 100 (default 10).
     """
     searchUsers(query: String!, page: Int = 0, size: Int = 10): [PublicUser!]!
+    """
+    [Public] Finds a single user's public profile summary (including optional avatarCard) by exact username,
+    or returns null if no such user exists. Never exposes email addresses or security roles.
+    """
+    publicUserByUsername(username: String!): PublicUser
 
     """[Admin only] Returns every deck in the system."""
     allDecks: [Deck!]!
@@ -496,6 +509,12 @@ type Query {
     page >= 0 (default 0), 1 <= size <= 100 (default 20).
     """
     searchCardsByName(cardName: String!, page: Int = 0, size: Int = 20): [Card!]!
+    """
+    [Public] Paginated search for eligible profile avatar card printings (Planeswalkers and Legendary Creatures
+    with artwork), matching `query` case-insensitively against `cardName` or `flavorName` and returning individual
+    printings sorted by `cardName`, `cardSet`, and `cardId`. page >= 0 (default 0), 1 <= size <= 100 (default 24).
+    """
+    searchAvatarCards(query: String!, page: Int = 0, size: Int = 24): [Card!]!
     """[Public] Returns a single card printing by cardId, or null if not found."""
     cardByCardId(cardId: ID!): Card
     """
