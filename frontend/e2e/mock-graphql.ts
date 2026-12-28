@@ -353,7 +353,11 @@ export class MockReliquaryBackend {
     }
 
     if (query.includes("mutation Login")) {
-      const input = vars.input as { usernameOrEmail: string; password: string };
+      const input = vars.input as {
+        usernameOrEmail: string;
+        password: string;
+        rememberMe?: boolean;
+      };
       const found = this.users.find(
         (u) =>
           (u.username === input.usernameOrEmail ||
@@ -367,7 +371,7 @@ export class MockReliquaryBackend {
         login: {
           token: `mock-jwt-user-${found.id}`,
           tokenType: "Bearer",
-          expiresIn: 86400,
+          expiresIn: input.rememberMe ? 2592000 : 86400,
           user: {
             id: found.id,
             username: found.username,

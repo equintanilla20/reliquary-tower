@@ -21,6 +21,7 @@ vi.mock("@/lib/graphql-client", async (importOriginal) => {
 describe("AuthModal", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     mockGraphqlRequest.mockReset();
   });
 
@@ -37,12 +38,13 @@ describe("AuthModal", () => {
     await user.click(await screen.findByRole("button", { name: "Log in" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /remember me/i })).not.toBeChecked();
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("validates registration inputs client-side before calling the API", async () => {
+  it("validates registration inputs and password complexity client-side before calling the API", async () => {
     const user = userEvent.setup();
     render(
       <AppShell>
@@ -51,19 +53,25 @@ describe("AuthModal", () => {
     );
 
     await user.click(await screen.findByRole("button", { name: "Sign up" }));
+    expect(
+      screen.getByText(/never reuse passwords from other websites/i)
+    ).toBeInTheDocument();
+
     await user.type(screen.getByLabelText("USERNAME"), "ab");
     await user.type(screen.getByLabelText("EMAIL"), "invalid-email");
-    await user.type(screen.getByLabelText("PASSWORD"), "short");
+    await user.type(screen.getByLabelText("PASSWORD"), "password123");
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("Username must be between 3 and 32 characters.");
     expect(alert).toHaveTextContent("Please enter a valid email address.");
-    expect(alert).toHaveTextContent("Password must be between 8 and 128 characters.");
+    expect(alert).toHaveTextContent(
+      "Password must be 8-128 characters and include at least one letter, one digit, and one symbol."
+    );
     expect(mockGraphqlRequest).not.toHaveBeenCalled();
   });
 
-  it("renders backend authentication errors inline and unlocks Collection after valid login", async () => {
+  it("uses sessionStorage when Remember me is unchecked and localStorage when checked", async () => {
     const user = userEvent.setup();
     mockGraphqlRequest
       .mockRejectedValueOnce(
@@ -71,9 +79,22 @@ describe("AuthModal", () => {
       )
       .mockResolvedValueOnce({
         login: {
-          token: "fresh-jwt-token",
+          token: "session-jwt-token",
           tokenType: "Bearer",
           expiresIn: 86400,
+          user: {
+            id: "12",
+            username: "chandra_nalaar",
+            email: "chandra@example.com",
+            role: "ROLE_USER",
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        login: {
+          token: "persistent-jwt-token",
+          tokenType: "Bearer",
+          expiresIn: 2592000,
           user: {
             id: "12",
             username: "chandra_nalaar",
@@ -100,8 +121,9 @@ describe("AuthModal", () => {
       "Invalid username or password"
     );
 
+    // Login with Remember me unchecked -> sessionStorage only
     await user.clear(screen.getByLabelText("PASSWORD"));
-    await user.type(screen.getByLabelText("PASSWORD"), "planeswalker123");
+    await user.type(screen.getByLabelText("PASSWORD"), "Planeswalker1!");
     await user.click(
       screen.getByRole("dialog").querySelector('button[type="submit"]')!
     );
@@ -110,6 +132,38 @@ describe("AuthModal", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
     expect(screen.getByRole("link", { name: "Collection" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "chandra_nalaar" })).toBeInTheDocument();
+    expect(window.sessionStorage.getItem("reliquary_tower_jwt")).toBe(
+      "session-jwt-token"
+    );
+    expect(window.localStorage.getItem("reliquary_tower_jwt")).toBeNull();
+
+    // Log out, log back in with Remember me checked -> localStorage
+    await user.click(screen.getByRole("button", { name: "Log out" }));
+    await user.click(screen.getByRole("button", { name: "Log in" }));
+    await user.type(screen.getByLabelText("USERNAME OR EMAIL"), "chandra_nalaar");
+    await user.type(screen.getByLabelText("PASSWORD"), "Planeswalker1!");
+    await user.click(screen.getByRole("checkbox", { name: /remember me/i }));
+    await user.click(
+      screen.getByRole("dialog").querySelector('button[type="submit"]')!
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(window.localStorage.getItem("reliquary_tower_jwt")).toBe(
+      "persistent-jwt-token"
+    );
+    expect(window.sessionStorage.getItem("reliquary_tower_jwt")).toBeNull();
+    expect(mockGraphqlRequest).toHaveBeenLastCalledWith(
+      expect.stringContaining("mutation Login"),
+      {
+        input: {
+          usernameOrEmail: "chandra_nalaar",
+          password: "Planeswalker1!",
+          rememberMe: true,
+        },
+      },
+      expect.anything()
+    );
   });
 });

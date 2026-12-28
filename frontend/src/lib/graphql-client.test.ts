@@ -3,12 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   AUTH_TOKEN_STORAGE_KEY,
+  clearStoredReturnTo,
   clearStoredToken,
   getGraphQLErrorClassification,
+  getStoredReturnTo,
   getStoredToken,
   graphqlRequest,
+  isSafeRelativePath,
   onUnauthorized,
   parseValidationMessages,
+  setStoredReturnTo,
   setStoredToken,
 } from "./graphql-client";
 
@@ -37,11 +41,13 @@ function makeClientError(
 describe("graphql-client helpers", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
   afterEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
   });
 
   it("parses Bean Validation messages by stripping method prefixes", () => {
@@ -61,14 +67,39 @@ describe("graphql-client helpers", () => {
     ]);
   });
 
-  it("reads, writes, and clears stored JWT tokens", () => {
+  it("reads, writes, and clears stored JWT tokens across localStorage and sessionStorage", () => {
     expect(getStoredToken()).toBeNull();
-    setStoredToken("jwt-abc");
-    expect(getStoredToken()).toBe("jwt-abc");
-    expect(window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBe("jwt-abc");
+    setStoredToken("jwt-persistent", true);
+    expect(getStoredToken()).toBe("jwt-persistent");
+    expect(window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBe(
+      "jwt-persistent"
+    );
+    expect(window.sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
+
+    setStoredToken("jwt-session", false);
+    expect(getStoredToken()).toBe("jwt-session");
+    expect(window.sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBe(
+      "jwt-session"
+    );
+    expect(window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBeNull();
 
     clearStoredToken();
     expect(getStoredToken()).toBeNull();
+  });
+
+  it("stores only safe relative returnTo paths", () => {
+    expect(isSafeRelativePath("/collection?tab=cards")).toBe(true);
+    expect(isSafeRelativePath("//evil.example")).toBe(false);
+    expect(isSafeRelativePath("https://evil.example")).toBe(false);
+
+    setStoredReturnTo("/collection?tab=cards");
+    expect(getStoredReturnTo()).toBe("/collection?tab=cards");
+
+    setStoredReturnTo("https://evil.example");
+    expect(getStoredReturnTo()).toBe("/collection?tab=cards");
+
+    clearStoredReturnTo();
+    expect(getStoredReturnTo()).toBeNull();
   });
 
   it("extracts error classifications from ApiError instances", () => {

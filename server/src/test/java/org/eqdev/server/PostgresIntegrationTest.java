@@ -153,7 +153,7 @@ class PostgresIntegrationTest {
         // 2. Register user and obtain JWT
         Map<String, Object> registerResp = executeGraphQl("""
             mutation {
-                registerUser(input: { username: "pg_mage", email: "pg_mage@example.com", password: "password123" }) {
+                registerUser(input: { username: "pg_mage", email: "pg_mage@example.com", password: "Password123!" }) {
                     token
                     tokenType
                     user { id username role }
@@ -242,7 +242,7 @@ class PostgresIntegrationTest {
         // 1. Register user
         Map<String, Object> registerResp = executeGraphQl("""
             mutation {
-                registerUser(input: { username: "zone_mage", email: "zone_mage@example.com", password: "password123" }) {
+                registerUser(input: { username: "zone_mage", email: "zone_mage@example.com", password: "Password123!" }) {
                     token
                 }
             }
@@ -355,7 +355,7 @@ class PostgresIntegrationTest {
 
         Map<String, Object> registerResp = executeGraphQl("""
             mutation {
-                registerUser(input: { username: "val_mage", email: "val_mage@example.com", password: "password123" }) {
+                registerUser(input: { username: "val_mage", email: "val_mage@example.com", password: "Password123!" }) {
                     token
                 }
             }
@@ -451,7 +451,7 @@ class PostgresIntegrationTest {
 
         Map<String, Object> registerResp = executeGraphQl("""
             mutation {
-                registerUser(input: { username: "stats_mage", email: "stats_mage@example.com", password: "password123" }) {
+                registerUser(input: { username: "stats_mage", email: "stats_mage@example.com", password: "Password123!" }) {
                     token
                 }
             }
@@ -556,7 +556,7 @@ class PostgresIntegrationTest {
 
         Map<String, Object> registerResp = executeGraphQl("""
             mutation {
-                registerUser(input: { username: "io_mage", email: "io_mage@example.com", password: "password123" }) {
+                registerUser(input: { username: "io_mage", email: "io_mage@example.com", password: "Password123!" }) {
                     token
                 }
             }
@@ -657,7 +657,7 @@ class PostgresIntegrationTest {
 
         Map<String, Object> registerResp = executeGraphQl("""
             mutation {
-                registerUser(input: { username: "bg_mage", email: "bg_mage@example.com", password: "password123" }) {
+                registerUser(input: { username: "bg_mage", email: "bg_mage@example.com", password: "Password123!" }) {
                     token
                 }
             }
@@ -701,7 +701,7 @@ class PostgresIntegrationTest {
         // Register owner (alice) and another viewer (bob)
         Map<String, Object> aliceReg = executeGraphQl("""
             mutation {
-                registerUser(input: { username: "alice_vis", email: "alice_vis@example.com", password: "password123" }) {
+                registerUser(input: { username: "alice_vis", email: "alice_vis@example.com", password: "Password123!" }) {
                     token
                 }
             }
@@ -710,7 +710,7 @@ class PostgresIntegrationTest {
 
         Map<String, Object> bobReg = executeGraphQl("""
             mutation {
-                registerUser(input: { username: "bob_vis", email: "bob_vis@example.com", password: "password123" }) {
+                registerUser(input: { username: "bob_vis", email: "bob_vis@example.com", password: "Password123!" }) {
                     token
                 }
             }
@@ -798,7 +798,7 @@ class PostgresIntegrationTest {
 
         Map<String, Object> aliceReg = executeGraphQl("""
             mutation {
-                registerUser(input: { username: "cyber_alice", email: "alice@disc.org", password: "password123" }) {
+                registerUser(input: { username: "cyber_alice", email: "alice@disc.org", password: "Password123!" }) {
                     token
                 }
             }
@@ -807,7 +807,7 @@ class PostgresIntegrationTest {
 
         Map<String, Object> bobReg = executeGraphQl("""
             mutation {
-                registerUser(input: { username: "cyber_bob", email: "bob@disc.org", password: "password123" }) {
+                registerUser(input: { username: "cyber_bob", email: "bob@disc.org", password: "Password123!" }) {
                     token
                 }
             }

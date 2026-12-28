@@ -54,7 +54,12 @@ interface DeckDetailViewProps {
 
 export function DeckDetailView({ deckId }: DeckDetailViewProps) {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    isLoading: authLoading,
+    openAuthModal,
+  } = useAuth();
 
   const [deck, setDeck] = useState<Deck | null>(null);
   const [validation, setValidation] = useState<DeckValidationResult | null>(null);
@@ -379,7 +384,18 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
         <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
           If this is your private deck, log in to view and edit it.
         </p>
-        <div className="mt-6">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          {!isAuthenticated && (
+            <button
+              type="button"
+              onClick={() =>
+                openAuthModal("login", "Log in to view your private deck.")
+              }
+              className="cyber-glow-orange cursor-pointer rounded-lg bg-cyber-orange px-4 py-2 font-mono text-xs font-semibold text-void hover:brightness-110"
+            >
+              Log in
+            </button>
+          )}
           <Link
             href="/"
             className="rounded-lg border border-cyber-cyan/70 bg-cyber-cyan/10 px-4 py-2 font-mono text-xs text-cyber-cyan hover:bg-cyber-cyan/20"

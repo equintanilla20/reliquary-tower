@@ -197,6 +197,7 @@ export interface RegisterUserInput {
 export interface LoginInput {
   usernameOrEmail: string;
   password: string;
+  rememberMe?: boolean;
 }
 
 export interface UpdateUserInput {

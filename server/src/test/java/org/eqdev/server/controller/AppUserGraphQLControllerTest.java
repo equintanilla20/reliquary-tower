@@ -80,7 +80,7 @@ class AppUserGraphQLControllerTest {
 
         graphQlTester.document("""
                 mutation {
-                    registerUser(input: { username: "planeswalker", email: "pw@eqdev.org", password: "password123" }) {
+                    registerUser(input: { username: "planeswalker", email: "pw@eqdev.org", password: "Password123!" }) {
                         token
                         tokenType
                         expiresIn

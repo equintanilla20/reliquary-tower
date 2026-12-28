@@ -26,13 +26,18 @@ public class JwtService {
     }
 
     public String generateToken(AppUser user) {
+        return generateToken(user, false);
+    }
+
+    public String generateToken(AppUser user, boolean rememberMe) {
         Instant now = Instant.now();
         String normalizedRole = normalizeRole(user.getRole());
+        long ttlSeconds = getExpirationSeconds(rememberMe);
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
             .issuer(jwtProperties.issuer())
             .issuedAt(now)
-            .expiresAt(now.plusSeconds(jwtProperties.expirationSeconds()))
+            .expiresAt(now.plusSeconds(ttlSeconds))
             .subject(String.valueOf(user.getId()))
             .claim("username", user.getUsername())
             .claim("roles", List.of(normalizedRole))
@@ -44,6 +49,12 @@ public class JwtService {
 
     public long getExpirationSeconds() {
         return jwtProperties.expirationSeconds();
+    }
+
+    public long getExpirationSeconds(boolean rememberMe) {
+        return rememberMe
+            ? jwtProperties.effectiveRememberMeExpirationSeconds()
+            : jwtProperties.expirationSeconds();
     }
 
     public static Long extractUserId(Jwt jwt) {

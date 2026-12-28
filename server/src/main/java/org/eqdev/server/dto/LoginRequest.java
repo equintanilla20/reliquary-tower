@@ -7,5 +7,11 @@ public record LoginRequest(
     String usernameOrEmail,
 
     @NotBlank(message = "Password is required")
-    String password
-) {}
+    String password,
+
+    Boolean rememberMe
+) {
+    public LoginRequest(String usernameOrEmail, String password) {
+        this(usernameOrEmail, password, false);
+    }
+}

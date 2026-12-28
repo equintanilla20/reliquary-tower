@@ -21,10 +21,14 @@ import {
   REGISTER_USER_MUTATION,
 } from "@/lib/auth-queries";
 import {
+  clearStoredReturnTo,
   clearStoredToken,
+  getStoredReturnTo,
   getStoredToken,
   graphqlRequest,
+  isSafeRelativePath,
   onUnauthorized,
+  setStoredReturnTo,
   setStoredToken,
 } from "@/lib/graphql-client";
 
@@ -38,7 +42,11 @@ interface AuthContextValue {
   authModalOpen: boolean;
   authModalMode: AuthModalMode;
   authNotice: string | null;
-  openAuthModal: (mode?: AuthModalMode, notice?: string | null) => void;
+  openAuthModal: (
+    mode?: AuthModalMode,
+    notice?: string | null,
+    returnTo?: string | null
+  ) => void;
   closeAuthModal: () => void;
   setAuthModalMode: (mode: AuthModalMode) => void;
   login: (input: LoginInput) => Promise<User>;
@@ -58,7 +66,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   const openAuthModal = useCallback(
-    (mode: AuthModalMode = "login", notice: string | null = null) => {
+    (
+      mode: AuthModalMode = "login",
+      notice: string | null = null,
+      returnTo?: string | null
+    ) => {
+      const target =
+        returnTo !== undefined
+          ? returnTo
+          : typeof window !== "undefined"
+            ? `${window.location.pathname}${window.location.search}`
+            : null;
+      if (isSafeRelativePath(target)) {
+        setStoredReturnTo(target);
+      }
       setAuthModalMode(mode);
       setAuthNotice(notice);
       setAuthModalOpen(true);
@@ -73,6 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     clearStoredToken();
+    clearStoredReturnTo();
     setToken(null);
     setUser(null);
   }, []);
@@ -150,22 +172,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (input: LoginInput): Promise<User> => {
-    const data = await graphqlRequest<
-      { login: AuthPayload },
-      { input: LoginInput }
-    >(
-      LOGIN_MUTATION,
-      { input },
-      { token: null, skipUnauthorizedHandler: true }
-    );
-    setStoredToken(data.login.token);
-    setToken(data.login.token);
-    setUser(data.login.user);
-    setAuthModalOpen(false);
-    setAuthNotice(null);
-    return data.login.user;
+  const restoreReturnDestination = useCallback(() => {
+    const target = getStoredReturnTo();
+    clearStoredReturnTo();
+    if (!target || typeof window === "undefined") {
+      return;
+    }
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (target !== current) {
+      window.location.assign(target);
+    }
   }, []);
+
+  const login = useCallback(
+    async (input: LoginInput): Promise<User> => {
+      const data = await graphqlRequest<
+        { login: AuthPayload },
+        { input: LoginInput }
+      >(
+        LOGIN_MUTATION,
+        { input },
+        { token: null, skipUnauthorizedHandler: true }
+      );
+      setStoredToken(data.login.token, Boolean(input.rememberMe));
+      setToken(data.login.token);
+      setUser(data.login.user);
+      setAuthModalOpen(false);
+      setAuthNotice(null);
+      restoreReturnDestination();
+      return data.login.user;
+    },
+    [restoreReturnDestination]
+  );
 
   const register = useCallback(
     async (input: RegisterUserInput): Promise<User> => {
@@ -177,14 +215,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         { input },
         { token: null, skipUnauthorizedHandler: true }
       );
-      setStoredToken(data.registerUser.token);
+      setStoredToken(data.registerUser.token, false);
       setToken(data.registerUser.token);
       setUser(data.registerUser.user);
       setAuthModalOpen(false);
       setAuthNotice(null);
+      restoreReturnDestination();
       return data.registerUser.user;
     },
-    []
+    [restoreReturnDestination]
   );
 
   const value = useMemo<AuthContextValue>(
