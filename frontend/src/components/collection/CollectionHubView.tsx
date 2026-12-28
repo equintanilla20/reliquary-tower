@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import type {
@@ -26,11 +26,7 @@ import { CreateDeckModal } from "@/components/collection/CreateDeckModal";
 
 type CollectionTab = "decks" | "cards" | "account";
 
-function readTabFromLocation(): CollectionTab {
-  if (typeof window === "undefined") {
-    return "decks";
-  }
-  const param = new URLSearchParams(window.location.search).get("tab");
+function parseTabParam(param: string | null): CollectionTab {
   if (param === "cards" || param === "account" || param === "decks") {
     return param;
   }
@@ -39,21 +35,22 @@ function readTabFromLocation(): CollectionTab {
 
 export function CollectionHubView() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, isAuthenticated, isLoading: authLoading, openAuthModal } =
     useAuth();
 
-  const [activeTab, setActiveTab] = useState<CollectionTab>(readTabFromLocation);
+  const urlTab = parseTabParam(searchParams.get("tab"));
+  const [activeTab, setActiveTab] = useState<CollectionTab>(urlTab);
+
+  useEffect(() => {
+    setActiveTab(urlTab);
+  }, [urlTab]);
 
   const selectTab = (tab: CollectionTab) => {
     setActiveTab(tab);
     if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      if (tab === "decks") {
-        url.searchParams.delete("tab");
-      } else {
-        url.searchParams.set("tab", tab);
-      }
-      window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+      const nextUrl = tab === "decks" ? "/collection" : `/collection?tab=${tab}`;
+      window.history.replaceState(null, "", nextUrl);
     }
   };
   const [decks, setDecks] = useState<BrowserDeck[]>([]);

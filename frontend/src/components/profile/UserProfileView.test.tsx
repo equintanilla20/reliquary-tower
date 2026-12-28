@@ -72,6 +72,12 @@ describe("UserProfileView", () => {
     expect(
       screen.getByRole("img", { name: /ral_zarek avatar \(Ral Zarek\)/i })
     ).toHaveAttribute("src", expect.stringContaining("ral.jpg"));
+    expect(
+      screen.queryByRole("link", { name: "Manage Profile" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Manage Collection" })
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Izzet Spells")).toBeInTheDocument();
     expect(screen.getByText("Niv-Mizzet EDH")).toBeInTheDocument();
 

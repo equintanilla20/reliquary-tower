@@ -7,10 +7,13 @@ import { setStoredToken } from "@/lib/graphql-client";
 
 const mockGraphqlRequest = vi.fn();
 const mockPush = vi.fn();
+const mockReplace = vi.fn();
+let mockSearchParams = new URLSearchParams();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/collection",
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ push: mockPush, replace: mockReplace }),
+  useSearchParams: () => mockSearchParams,
 }));
 
 vi.mock("@/lib/graphql-client", async (importOriginal) => {
@@ -24,8 +27,11 @@ vi.mock("@/lib/graphql-client", async (importOriginal) => {
 describe("CollectionHubView", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     mockGraphqlRequest.mockReset();
     mockPush.mockReset();
+    mockReplace.mockReset();
+    mockSearchParams = new URLSearchParams();
   });
 
   it("guards /collection for unauthenticated visitors and opens the AuthModal", async () => {
@@ -213,5 +219,42 @@ describe("CollectionHubView", () => {
       );
       expect(mockPush).toHaveBeenCalledWith("/decks/99");
     });
+  });
+
+  it("opens directly to the Account tab with Profile Picture picker when ?tab=account is in searchParams", async () => {
+    mockSearchParams = new URLSearchParams("tab=account");
+    setStoredToken("valid-jwt");
+
+    mockGraphqlRequest.mockImplementation(async (doc: string) => {
+      if (doc.includes("query Me")) {
+        return {
+          me: {
+            id: "5",
+            username: "jace_beleren",
+            email: "jace@example.com",
+            role: "ROLE_USER",
+            avatarCard: null,
+          },
+        };
+      }
+      if (doc.includes("query CollectionBundle")) {
+        return { myDecks: [], myInventory: [] };
+      }
+      return {};
+    });
+
+    render(
+      <AppShell>
+        <CollectionHubView />
+      </AppShell>
+    );
+
+    expect(
+      await screen.findByLabelText(/search planeswalkers & legendary creatures/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Account" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
   });
 });

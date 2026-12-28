@@ -84,9 +84,9 @@ export function TopNav() {
           ) : isAuthenticated && user ? (
             <div className="flex items-center gap-2">
               <Link
-                href={`/users/${encodeURIComponent(user.username)}`}
+                href="/collection?tab=account"
                 className="flex items-center gap-2 rounded-md border border-cyber-indigo/80 bg-surface px-2.5 py-1.5 font-mono text-xs text-ink transition-colors hover:border-cyber-blue hover:text-cyber-cyan"
-                title={`View ${user.username}'s profile`}
+                title="Manage your profile and account"
               >
                 <UserAvatar
                   username={user.username}
