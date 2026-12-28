@@ -106,10 +106,10 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await page.getByRole("button", { name: "Increase Sol Ring quantity" }).click();
     await expect(inventoryRow.getByText("3", { exact: true })).toBeVisible();
 
-    // Navigate to own profile -> click "Edit avatar" link -> lands directly on Account tab with avatar picker
+    // Navigate to own profile -> click "Manage Profile" link -> lands directly on Account tab with avatar picker
     await page.getByRole("link", { name: "cyber_mage" }).click();
     await expect(page).toHaveURL(/\/users\/cyber_mage$/);
-    await page.getByRole("link", { name: "Edit avatar" }).click();
+    await page.getByRole("link", { name: "Manage Profile" }).click();
     await expect(page).toHaveURL(/\/collection\?tab=account$/);
     await expect(
       page.getByRole("tab", { name: "Account" })

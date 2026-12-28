@@ -110,7 +110,7 @@ export function UserProfileView({ username }: UserProfileViewProps) {
                 href="/collection?tab=account"
                 className="rounded-lg border border-cyber-indigo/80 bg-surface px-3.5 py-2 font-mono text-xs text-ink transition-colors hover:border-cyber-cyan/70 hover:text-cyber-cyan"
               >
-                Edit avatar
+                Manage Profile
               </Link>
               <Link
                 href="/collection"

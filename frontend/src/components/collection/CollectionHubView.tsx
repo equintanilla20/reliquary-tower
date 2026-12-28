@@ -48,8 +48,10 @@ export function CollectionHubView() {
 
   const selectTab = (tab: CollectionTab) => {
     setActiveTab(tab);
-    const nextUrl = tab === "decks" ? "/collection" : `/collection?tab=${tab}`;
-    router.replace(nextUrl, { scroll: false });
+    if (typeof window !== "undefined") {
+      const nextUrl = tab === "decks" ? "/collection" : `/collection?tab=${tab}`;
+      window.history.replaceState(null, "", nextUrl);
+    }
   };
   const [decks, setDecks] = useState<BrowserDeck[]>([]);
   const [inventory, setInventory] = useState<UserInventory[]>([]);
