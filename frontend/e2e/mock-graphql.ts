@@ -443,6 +443,14 @@ export class MockReliquaryBackend {
       });
     }
 
+    if (query.includes("mutation DeleteAccount")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      this.users = this.users.filter((u) => u.id !== viewer.id);
+      this.decks = this.decks.filter((d) => d.username !== viewer.username);
+      this.inventory = this.inventory.filter((i) => i.userId !== viewer.id);
+      return respond({ deleteAccount: true });
+    }
+
     if (query.includes("query SearchAvatarCards")) {
       const q = String(vars.query ?? "").toLowerCase();
       const cards = CATALOG.filter((c) => {

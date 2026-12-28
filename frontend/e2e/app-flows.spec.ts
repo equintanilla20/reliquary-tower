@@ -246,4 +246,101 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await ownerContext.close();
     await viewerContext.close();
   });
+
+  test("user lifecycle: signs up, updates avatar and password, verifies new login, then deletes account", async ({
+    page,
+  }) => {
+    const backend = new MockReliquaryBackend();
+    await backend.attach(page);
+
+    await page.goto("/");
+
+    // 1. Create a new user account
+    await page.getByRole("button", { name: "Sign up" }).click();
+    const signupDialog = page.getByRole("dialog");
+    await signupDialog.getByLabel("USERNAME").fill("urza_artificer");
+    await signupDialog.getByLabel("EMAIL").fill("urza@example.com");
+    await signupDialog.getByLabel("PASSWORD", { exact: true }).fill("Artifact1!");
+    await signupDialog.getByRole("button", { name: "Create account" }).click();
+    await expect(signupDialog).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "urza_artificer" })).toBeVisible();
+
+    // 2. Navigate to profile -> Manage Profile -> update card-art avatar
+    await page.getByRole("link", { name: "urza_artificer" }).click();
+    await expect(page).toHaveURL(/\/users\/urza_artificer$/);
+    await page.getByRole("link", { name: "Manage Profile" }).click();
+    await expect(page).toHaveURL(/\/collection\?tab=account$/);
+    await expect(page.getByRole("tab", { name: "Account" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+
+    await page
+      .getByLabel(/search planeswalkers & legendary creatures/i)
+      .fill("lyra");
+    await page.getByRole("button", { name: /lyra dawnbringer/i }).click();
+    await page.getByRole("button", { name: "Save avatar" }).click();
+    await expect(page.getByText("Profile picture updated.")).toBeVisible();
+
+    // Verify avatar renders on profile page
+    await page.getByRole("link", { name: "urza_artificer" }).click();
+    await expect(page).toHaveURL(/\/users\/urza_artificer$/);
+    await expect(
+      page.getByRole("img", {
+        name: /urza_artificer avatar \(Lyra Dawnbringer\)/i,
+      })
+    ).toBeVisible();
+
+    // 3. Return to Manage Profile and update password
+    await page.getByRole("link", { name: "Manage Profile" }).click();
+    await expect(page).toHaveURL(/\/collection\?tab=account$/);
+    await page.getByLabel("NEW PASSWORD (OPTIONAL)").fill("KarnLiberated9$");
+    await page.getByRole("button", { name: "Save profile" }).click();
+    await expect(page.getByText("Profile updated.")).toBeVisible();
+
+    // Log out and verify old password fails while new password succeeds
+    await page.getByRole("button", { name: "Log out" }).click();
+    await expect(page.getByRole("button", { name: "Log in" }).first()).toBeVisible();
+
+    await page.getByRole("banner").getByRole("button", { name: "Log in" }).click();
+    const loginDialog = page.getByRole("dialog");
+    await loginDialog.getByLabel("USERNAME OR EMAIL").fill("urza_artificer");
+    await loginDialog.getByLabel("PASSWORD", { exact: true }).fill("Artifact1!");
+    await loginDialog.locator('button[type="submit"]').click();
+    await expect(
+      loginDialog.getByRole("alert").filter({ hasText: "Invalid username or password" })
+    ).toBeVisible();
+
+    await loginDialog
+      .getByLabel("PASSWORD", { exact: true })
+      .fill("KarnLiberated9$");
+    await loginDialog.locator('button[type="submit"]').click();
+    await expect(loginDialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/collection\?tab=account$/);
+    await expect(page.getByRole("tab", { name: "Account" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+
+    // 4. Delete the account permanently and verify login is rejected afterward
+    await page.getByRole("button", { name: "Delete account" }).click();
+    await page.getByRole("button", { name: "Confirm permanent deletion" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("link", { name: "Collection" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Log in" }).click();
+    const deletedLoginDialog = page.getByRole("dialog");
+    await deletedLoginDialog
+      .getByLabel("USERNAME OR EMAIL")
+      .fill("urza_artificer");
+    await deletedLoginDialog
+      .getByLabel("PASSWORD", { exact: true })
+      .fill("KarnLiberated9$");
+    await deletedLoginDialog.locator('button[type="submit"]').click();
+    await expect(
+      deletedLoginDialog
+        .getByRole("alert")
+        .filter({ hasText: "Invalid username or password" })
+    ).toBeVisible();
+  });
 });
