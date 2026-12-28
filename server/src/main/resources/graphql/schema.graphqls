@@ -100,7 +100,7 @@ type AuthPayload {
     token: String!
     """Token scheme prefix (always `Bearer`)."""
     tokenType: String!
-    """Token lifetime in seconds (default 86400 / 24 hours)."""
+    """Token lifetime in seconds (default 86400 / 24 hours, or 2592000 / 30 days when rememberMe is true)."""
     expiresIn: Int!
     """Authenticated user profile."""
     user: User!
@@ -390,7 +390,7 @@ input RegisterUserInput {
     username: String!
     """Valid email address (max 255 characters, non-blank, unique)."""
     email: String!
-    """Account password (8-128 characters, non-blank; stored BCrypt-hashed)."""
+    """Account password (8-128 characters, must include at least one letter, one digit, and one symbol; stored BCrypt-hashed)."""
     password: String!
 }
 
@@ -402,6 +402,8 @@ input LoginInput {
     usernameOrEmail: String!
     """Account password (non-blank)."""
     password: String!
+    """When true, issues a longer-lived persistent JWT (default 30 days) instead of the standard 24-hour session token."""
+    rememberMe: Boolean = false
 }
 
 """
@@ -412,7 +414,7 @@ input UpdateUserInput {
     username: String
     """New email address (valid email, max 255 characters, unique)."""
     email: String
-    """New password (8-128 characters; stored BCrypt-hashed)."""
+    """New password (8-128 characters, must include at least one letter, one digit, and one symbol; stored BCrypt-hashed)."""
     password: String
 }
 

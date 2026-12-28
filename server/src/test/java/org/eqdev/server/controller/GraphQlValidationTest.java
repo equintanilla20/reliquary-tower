@@ -224,6 +224,48 @@ class GraphQlValidationTest {
                 assertTrue(msg.contains("Username must be between 3 and 32 characters"));
                 assertTrue(msg.contains("Email must be valid"));
                 assertTrue(msg.contains("Password must be between 8 and 128 characters"));
+                assertTrue(msg.contains("Password must include at least one letter, one digit, and one symbol"));
+            });
+        verifyNoInteractions(appUserService);
+    }
+
+    @Test
+    void registerUser_PasswordMissingSymbol_ShouldReturnBadRequest() {
+        graphQlTester.document("""
+                mutation {
+                    registerUser(input: { username: "valid_user", email: "valid@example.com", password: "password123" }) {
+                        token
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.BAD_REQUEST, errors.get(0).getErrorType());
+                assertTrue(errors.get(0).getMessage()
+                    .contains("Password must include at least one letter, one digit, and one symbol"));
+            });
+        verifyNoInteractions(appUserService);
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L)
+    void updateUserProfile_PasswordMissingDigit_ShouldReturnBadRequest() {
+        graphQlTester.document("""
+                mutation {
+                    updateUserProfile(input: { password: "Password!" }) {
+                        id
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertEquals(1, errors.size());
+                assertEquals(ErrorType.BAD_REQUEST, errors.get(0).getErrorType());
+                assertTrue(errors.get(0).getMessage()
+                    .contains("Password must include at least one letter, one digit, and one symbol"));
             });
         verifyNoInteractions(appUserService);
     }

@@ -5,6 +5,7 @@ export const GRAPHQL_ENDPOINT =
   process.env.NEXT_PUBLIC_GRAPHQL_URL ?? "http://localhost:8080/graphql";
 
 export const AUTH_TOKEN_STORAGE_KEY = "reliquary_tower_jwt";
+export const AUTH_RETURN_TO_STORAGE_KEY = "reliquary_tower_return_to";
 
 type UnauthorizedListener = () => void;
 
@@ -29,18 +30,27 @@ export function getStoredToken(): string | null {
     return null;
   }
   try {
-    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+    return (
+      window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ??
+      window.sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
+    );
   } catch {
     return null;
   }
 }
 
-export function setStoredToken(token: string): void {
+export function setStoredToken(token: string, persist: boolean = true): void {
   if (typeof window === "undefined") {
     return;
   }
   try {
-    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    if (persist) {
+      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      window.sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
   } catch {
     // Ignore storage quota or privacy-mode errors
   }
@@ -52,6 +62,45 @@ export function clearStoredToken(): void {
   }
   try {
     window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    window.sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function isSafeRelativePath(path: string | null | undefined): path is string {
+  return Boolean(path && path.startsWith("/") && !path.startsWith("//"));
+}
+
+export function getStoredReturnTo(): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const value = window.sessionStorage.getItem(AUTH_RETURN_TO_STORAGE_KEY);
+    return isSafeRelativePath(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredReturnTo(path: string): void {
+  if (typeof window === "undefined" || !isSafeRelativePath(path)) {
+    return;
+  }
+  try {
+    window.sessionStorage.setItem(AUTH_RETURN_TO_STORAGE_KEY, path);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearStoredReturnTo(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    window.sessionStorage.removeItem(AUTH_RETURN_TO_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }

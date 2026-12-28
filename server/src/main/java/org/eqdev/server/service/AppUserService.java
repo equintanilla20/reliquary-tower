@@ -70,8 +70,9 @@ public class AppUserService {
         if (!passwordEncoder.matches(input.password(), user.getPassword())) {
             throw new InvalidCredentialsException("Invalid username or password");
         }
-        log.info("User logged in: userId={}", user.getId());
-        return buildAuthResponse(user);
+        boolean rememberMe = Boolean.TRUE.equals(input.rememberMe());
+        log.info("User logged in: userId={}, rememberMe={}", user.getId(), rememberMe);
+        return buildAuthResponse(user, rememberMe);
     }
 
     public boolean deleteUserAccount(Long id) {
@@ -143,7 +144,11 @@ public class AppUserService {
     }
 
     private AuthResponse buildAuthResponse(AppUser user) {
-        String token = jwtService.generateToken(user);
-        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(), UserResponse.from(user));
+        return buildAuthResponse(user, false);
+    }
+
+    private AuthResponse buildAuthResponse(AppUser user, boolean rememberMe) {
+        String token = jwtService.generateToken(user, rememberMe);
+        return new AuthResponse(token, "Bearer", jwtService.getExpirationSeconds(rememberMe), UserResponse.from(user));
     }
 }

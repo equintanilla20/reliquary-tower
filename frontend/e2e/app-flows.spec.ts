@@ -74,7 +74,10 @@ test.describe("Reliquary Tower E2E Flows", () => {
 
     await dialog.getByLabel("USERNAME").fill("cyber_mage");
     await dialog.getByLabel("EMAIL").fill("cyber@example.com");
-    await dialog.getByLabel("PASSWORD").fill("planeswalker123");
+    await dialog.getByLabel("PASSWORD", { exact: true }).fill("Planeswalker1!");
+    await expect(
+      dialog.getByText(/never reuse passwords from other websites/i)
+    ).toBeVisible();
     await dialog.getByRole("button", { name: "Create account" }).click();
 
     await expect(dialog).toHaveCount(0);
@@ -116,17 +119,33 @@ test.describe("Reliquary Tower E2E Flows", () => {
     const ownerPage = await ownerContext.newPage();
     const viewerPage = await viewerContext.newPage();
 
-    // Owner logs in via foreground modal
-    await ownerPage.goto("/");
-    await ownerPage.getByRole("button", { name: "Log in" }).click();
+    // Owner logs in via foreground modal directly from a bookmarked /collection?tab=cards URL
+    await ownerPage.goto("/collection?tab=cards");
+    await expect(
+      ownerPage.getByText("Log in to manage your decks and cards")
+    ).toBeVisible();
+    await ownerPage
+      .getByRole("main")
+      .getByRole("button", { name: "Log in" })
+      .click();
     const dialog = ownerPage.getByRole("dialog");
     await dialog.getByLabel("USERNAME OR EMAIL").fill("sol_architect");
-    await dialog.getByLabel("PASSWORD").fill("password123");
+    await dialog.getByLabel("PASSWORD", { exact: true }).fill("password123");
+    await expect(
+      dialog.getByRole("checkbox", { name: /remember me/i })
+    ).not.toBeChecked();
+    await dialog.getByRole("checkbox", { name: /remember me/i }).check();
     await dialog.locator('button[type="submit"]').click();
     await expect(dialog).toHaveCount(0);
 
-    // Create a PRIVATE Commander deck in Collection
-    await ownerPage.getByRole("link", { name: "Collection" }).click();
+    // Lands straight on bookmarked /collection?tab=cards with Cards tab active!
+    await expect(ownerPage).toHaveURL(/\/collection\?tab=cards$/);
+    await expect(
+      ownerPage.getByRole("tab", { name: "Cards" })
+    ).toHaveAttribute("aria-selected", "true");
+
+    // Switch to Decks tab and create a PRIVATE Commander deck
+    await ownerPage.getByRole("tab", { name: "Decks" }).click();
     await ownerPage.getByRole("button", { name: "+ New Deck" }).click();
     const createDialog = ownerPage.getByRole("dialog");
     await createDialog.getByLabel("DECK NAME").fill("Secret Angels");

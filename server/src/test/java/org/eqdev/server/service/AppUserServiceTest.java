@@ -50,8 +50,10 @@ class AppUserServiceTest {
         testUser = new AppUser("mtg_wizard", "wizard@eqdev.org", passwordEncoder.encode("password123"), "ROLE_USER");
         testUser.setId(1L);
 
-        lenient().when(jwtService.generateToken(any(AppUser.class))).thenReturn("signed-jwt-token");
-        lenient().when(jwtService.getExpirationSeconds()).thenReturn(86400L);
+        lenient().when(jwtService.generateToken(any(AppUser.class), eq(false))).thenReturn("signed-jwt-token");
+        lenient().when(jwtService.generateToken(any(AppUser.class), eq(true))).thenReturn("remember-me-jwt-token");
+        lenient().when(jwtService.getExpirationSeconds(false)).thenReturn(86400L);
+        lenient().when(jwtService.getExpirationSeconds(true)).thenReturn(2592000L);
     }
 
     @Test
@@ -114,6 +116,17 @@ class AppUserServiceTest {
 
         assertEquals("signed-jwt-token", response.token());
         assertEquals("mtg_wizard", response.user().username());
+    }
+
+    @Test
+    void login_WithRememberMeTrue_ShouldReturnExtendedJwtPayload() {
+        when(userRepository.findByUsername("mtg_wizard")).thenReturn(Optional.of(testUser));
+
+        AuthResponse response = userService.login(new LoginRequest("mtg_wizard", "password123", true));
+
+        assertEquals("remember-me-jwt-token", response.token());
+        assertEquals(2592000L, response.expiresIn());
+        verify(jwtService).generateToken(testUser, true);
     }
 
     @Test

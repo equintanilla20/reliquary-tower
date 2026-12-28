@@ -171,7 +171,7 @@ class GlobalGraphQlExceptionHandlerTest {
 
         graphQlTester.document("""
                 mutation {
-                    registerUser(input: { username: "taken", email: "a@b.com", password: "password123" }) {
+                    registerUser(input: { username: "taken", email: "a@b.com", password: "Password123!" }) {
                         token
                     }
                 }

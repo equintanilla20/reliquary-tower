@@ -9,6 +9,11 @@ import {
   UPDATE_USER_PROFILE_MUTATION,
 } from "@/lib/collection-queries";
 import { ApiError, graphqlRequest } from "@/lib/graphql-client";
+import {
+  checkPasswordRules,
+  PASSWORD_COMPLEXITY_ERROR,
+  PASSWORD_REUSE_REMINDER,
+} from "@/lib/password-rules";
 
 export function CollectionAccountTab() {
   const router = useRouter();
@@ -41,8 +46,8 @@ export function CollectionAccountTab() {
       input.email = trimmedEmail;
     }
     if (password.length > 0) {
-      if (password.length < 8 || password.length > 128) {
-        setErrors(["New password must be between 8 and 128 characters."]);
+      if (!checkPasswordRules(password).isValid) {
+        setErrors([PASSWORD_COMPLEXITY_ERROR]);
         return;
       }
       input.password = password;
@@ -168,6 +173,37 @@ export function CollectionAccountTab() {
             placeholder="Leave blank to keep current password"
             className="w-full rounded-lg border border-cyber-indigo bg-void/90 px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted/50 focus:border-cyber-cyan focus:outline-none"
           />
+          {password.length > 0 && (
+            <ul
+              aria-label="Password requirements"
+              className="mt-2 flex flex-wrap gap-1.5 font-mono text-[10px]"
+            >
+              {(() => {
+                const rules = checkPasswordRules(password);
+                return [
+                  { label: "8+ chars", met: rules.minLength && rules.maxLength },
+                  { label: "Letter", met: rules.hasLetter },
+                  { label: "Number", met: rules.hasDigit },
+                  { label: "Symbol", met: rules.hasSymbol },
+                ].map((item) => (
+                  <li
+                    key={item.label}
+                    className={`rounded border px-1.5 py-0.5 transition-colors ${
+                      item.met
+                        ? "border-cyber-cyan/60 bg-cyber-cyan/15 text-cyber-cyan"
+                        : "border-cyber-indigo/70 bg-void/60 text-ink-muted"
+                    }`}
+                  >
+                    {item.met ? "✓ " : "· "}
+                    {item.label}
+                  </li>
+                ));
+              })()}
+            </ul>
+          )}
+          <p className="mt-1.5 text-[11px] text-cyber-yellow/85">
+            {PASSWORD_REUSE_REMINDER}
+          </p>
         </div>
 
         <div className="pt-1">

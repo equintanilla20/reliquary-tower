@@ -3,6 +3,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth, type AuthModalMode } from "@/context/AuthContext";
 import { ApiError } from "@/lib/graphql-client";
+import {
+  checkPasswordRules,
+  PASSWORD_COMPLEXITY_ERROR,
+  PASSWORD_REUSE_REMINDER,
+} from "@/lib/password-rules";
 
 export function AuthModal() {
   const {
@@ -19,6 +24,7 @@ export function AuthModal() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -76,9 +82,11 @@ export function AuthModal() {
         await login({
           usernameOrEmail: trimmedIdentifier,
           password,
+          rememberMe,
         });
         setUsernameOrEmail("");
         setPassword("");
+        setRememberMe(false);
       } catch (err) {
         if (err instanceof ApiError) {
           setErrors(err.details.length > 0 ? err.details : [err.message]);
@@ -102,8 +110,8 @@ export function AuthModal() {
     if (!trimmedEmail || !trimmedEmail.includes("@")) {
       validationErrors.push("Please enter a valid email address.");
     }
-    if (password.length < 8 || password.length > 128) {
-      validationErrors.push("Password must be between 8 and 128 characters.");
+    if (!checkPasswordRules(password).isValid) {
+      validationErrors.push(PASSWORD_COMPLEXITY_ERROR);
     }
 
     if (validationErrors.length > 0) {
@@ -323,11 +331,62 @@ export function AuthModal() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={
-                  authModalMode === "register" ? "At least 8 characters" : "••••••••"
+                  authModalMode === "register"
+                    ? "8+ chars, letter, number & symbol"
+                    : "••••••••"
                 }
                 className="w-full rounded-lg border border-cyber-indigo bg-void/90 px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/50 focus:border-cyber-cyan focus:outline-none focus:ring-1 focus:ring-cyber-cyan/50"
               />
+
+              {authModalMode === "register" && (
+                <div className="mt-2 space-y-2">
+                  {(() => {
+                    const rules = checkPasswordRules(password);
+                    const items = [
+                      { label: "8+ chars", met: rules.minLength && rules.maxLength },
+                      { label: "Letter", met: rules.hasLetter },
+                      { label: "Number", met: rules.hasDigit },
+                      { label: "Symbol", met: rules.hasSymbol },
+                    ];
+                    return (
+                      <ul
+                        aria-label="Password requirements"
+                        className="flex flex-wrap gap-1.5 font-mono text-[10px]"
+                      >
+                        {items.map((item) => (
+                          <li
+                            key={item.label}
+                            className={`rounded border px-1.5 py-0.5 transition-colors ${
+                              item.met
+                                ? "border-cyber-cyan/60 bg-cyber-cyan/15 text-cyber-cyan"
+                                : "border-cyber-indigo/70 bg-void/60 text-ink-muted"
+                            }`}
+                          >
+                            {item.met ? "✓ " : "· "}
+                            {item.label}
+                          </li>
+                        ))}
+                      </ul>
+                    );
+                  })()}
+                  <p className="text-[11px] text-cyber-yellow/85">
+                    {PASSWORD_REUSE_REMINDER}
+                  </p>
+                </div>
+              )}
             </div>
+
+            {authModalMode === "login" && (
+              <label className="flex cursor-pointer items-center gap-2.5 text-xs text-ink-muted select-none hover:text-ink">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="h-4 w-4 cursor-pointer rounded border-cyber-indigo bg-void accent-cyber-cyan"
+                />
+                <span>Remember me (stay signed in for 30 days)</span>
+              </label>
+            )}
 
             <button
               type="submit"

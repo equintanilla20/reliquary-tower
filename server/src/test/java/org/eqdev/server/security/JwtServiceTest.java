@@ -64,6 +64,22 @@ class JwtServiceTest {
     }
 
     @Test
+    void generateToken_RememberMeTrue_ShouldUseExtendedExpiration() {
+        AppUser user = new AppUser("jace", "jace@ravnica.org", "hashed", "ROLE_USER");
+        user.setId(42L);
+
+        String shortToken = jwtService.generateToken(user, false);
+        String longToken = jwtService.generateToken(user, true);
+
+        Jwt shortDecoded = jwtDecoder.decode(shortToken);
+        Jwt longDecoded = jwtDecoder.decode(longToken);
+
+        assertEquals(3600L, jwtService.getExpirationSeconds(false));
+        assertEquals(JwtProperties.DEFAULT_REMEMBER_ME_EXPIRATION_SECONDS, jwtService.getExpirationSeconds(true));
+        assertTrue(longDecoded.getExpiresAt().isAfter(shortDecoded.getExpiresAt().plusSeconds(86400L)));
+    }
+
+    @Test
     void decode_WithDifferentSecret_ShouldFailVerification() {
         AppUser user = new AppUser("jace", "jace@ravnica.org", "hashed", "ROLE_USER");
         user.setId(42L);
