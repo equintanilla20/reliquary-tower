@@ -106,8 +106,15 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await page.getByRole("button", { name: "Increase Sol Ring quantity" }).click();
     await expect(inventoryRow.getByText("3", { exact: true })).toBeVisible();
 
-    // Set card-art profile picture in Account tab -> verify on Profile page
-    await page.getByRole("tab", { name: "Account" }).click();
+    // Navigate to own profile -> click "Edit avatar" link -> lands directly on Account tab with avatar picker
+    await page.getByRole("link", { name: "cyber_mage" }).click();
+    await expect(page).toHaveURL(/\/users\/cyber_mage$/);
+    await page.getByRole("link", { name: "Edit avatar" }).click();
+    await expect(page).toHaveURL(/\/collection\?tab=account$/);
+    await expect(
+      page.getByRole("tab", { name: "Account" })
+    ).toHaveAttribute("aria-selected", "true");
+
     await page
       .getByLabel(/search planeswalkers & legendary creatures/i)
       .fill("giada");
