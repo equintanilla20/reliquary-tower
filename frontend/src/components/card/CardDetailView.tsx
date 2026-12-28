@@ -138,7 +138,7 @@ export function CardDetailView({ cardId }: CardDetailViewProps) {
             href="/"
             className="rounded-lg border border-cyber-cyan/70 bg-cyber-cyan/10 px-4 py-2 font-mono text-xs text-cyber-cyan hover:bg-cyber-cyan/20"
           >
-            Back to Deck Archive
+            Back to Home
           </Link>
         </div>
       </div>

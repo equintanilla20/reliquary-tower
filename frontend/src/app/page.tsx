@@ -7,7 +7,7 @@ export default function HomePage() {
       <section className="space-y-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Deck Archive
+            Welcome to the tower
           </h1>
           <p className="text-sm text-ink-muted">
             Search decks, players, or cards — or browse the latest community
