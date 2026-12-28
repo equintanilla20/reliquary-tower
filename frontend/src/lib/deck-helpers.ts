@@ -1,5 +1,5 @@
 import type { DeckFormat, DeckZone } from "./api-types";
-import type { BrowserDeck, BrowserDeckCard } from "./discovery-queries";
+import type { BrowserDeckCard } from "./discovery-queries";
 
 const WUBRG_ORDER = ["W", "U", "B", "R", "G"] as const;
 export type ManaColorCode = (typeof WUBRG_ORDER)[number] | "C";
@@ -158,7 +158,9 @@ export function formatRelativeDate(
   });
 }
 
-export function getCommanderSubtitle(deck: Pick<BrowserDeck, "cards">): string | null {
+export function getCommanderSubtitle(deck: {
+  cards: Array<{ zone: DeckZone; card: { cardName: string } }>;
+}): string | null {
   const commanders = getDeckCommanders(deck.cards);
   if (commanders.length === 0) {
     return null;
