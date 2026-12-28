@@ -69,7 +69,7 @@ describe("TopNav & Auth flow", () => {
 
     expect(await screen.findByRole("link", { name: "Collection" })).toBeInTheDocument();
     const profileLink = screen.getByRole("link", { name: "jace_beleren" });
-    expect(profileLink).toHaveAttribute("href", "/users/jace_beleren");
+    expect(profileLink).toHaveAttribute("href", "/collection?tab=account");
     expect(profileLink.querySelector("img")).toHaveAttribute(
       "src",
       expect.stringContaining("jace.jpg")

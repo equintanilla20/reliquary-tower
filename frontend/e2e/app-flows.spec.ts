@@ -106,10 +106,8 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await page.getByRole("button", { name: "Increase Sol Ring quantity" }).click();
     await expect(inventoryRow.getByText("3", { exact: true })).toBeVisible();
 
-    // Navigate to own profile -> click "Manage Profile" link -> lands directly on Account tab with avatar picker
+    // Click top-right user badge -> routes directly to /collection?tab=account with Account tab active
     await page.getByRole("link", { name: "cyber_mage" }).click();
-    await expect(page).toHaveURL(/\/users\/cyber_mage$/);
-    await page.getByRole("link", { name: "Manage Profile" }).click();
     await expect(page).toHaveURL(/\/collection\?tab=account$/);
     await expect(
       page.getByRole("tab", { name: "Account" })
@@ -122,11 +120,20 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await page.getByRole("button", { name: "Save avatar" }).click();
     await expect(page.getByText("Profile picture updated.")).toBeVisible();
 
-    await page.getByRole("link", { name: "cyber_mage" }).click();
-    await expect(page).toHaveURL(/\/users\/cyber_mage$/);
+    // Public profile page displays the saved avatar
+    await page.goto("/users/cyber_mage");
     await expect(
       page.getByRole("img", { name: /cyber_mage avatar \(Giada, Font of Hope\)/i })
     ).toBeVisible();
+
+    // Viewing another user's profile never exposes Manage Profile
+    await page.goto("/users/sol_architect");
+    await expect(
+      page.getByRole("heading", { name: "@sol_architect" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Manage Profile" })
+    ).toHaveCount(0);
   });
 
   test("owner builds private commander deck, verifies hidden from another user, then publishes", async ({
@@ -265,10 +272,8 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await expect(signupDialog).toHaveCount(0);
     await expect(page.getByRole("link", { name: "urza_artificer" })).toBeVisible();
 
-    // 2. Navigate to profile -> Manage Profile -> update card-art avatar
+    // 2. Click top-right user badge -> lands directly on /collection?tab=account -> update card-art avatar
     await page.getByRole("link", { name: "urza_artificer" }).click();
-    await expect(page).toHaveURL(/\/users\/urza_artificer$/);
-    await page.getByRole("link", { name: "Manage Profile" }).click();
     await expect(page).toHaveURL(/\/collection\?tab=account$/);
     await expect(page.getByRole("tab", { name: "Account" })).toHaveAttribute(
       "aria-selected",
@@ -282,16 +287,15 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await page.getByRole("button", { name: "Save avatar" }).click();
     await expect(page.getByText("Profile picture updated.")).toBeVisible();
 
-    // Verify avatar renders on profile page
-    await page.getByRole("link", { name: "urza_artificer" }).click();
-    await expect(page).toHaveURL(/\/users\/urza_artificer$/);
+    // Verify avatar renders on public profile page and Manage Profile routes back to Account tab
+    await page.goto("/users/urza_artificer");
     await expect(
       page.getByRole("img", {
         name: /urza_artificer avatar \(Lyra Dawnbringer\)/i,
       })
     ).toBeVisible();
 
-    // 3. Return to Manage Profile and update password
+    // 3. Return via Manage Profile and update password
     await page.getByRole("link", { name: "Manage Profile" }).click();
     await expect(page).toHaveURL(/\/collection\?tab=account$/);
     await page.getByLabel("NEW PASSWORD (OPTIONAL)").fill("KarnLiberated9$");
