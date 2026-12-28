@@ -112,4 +112,32 @@ class CardGraphQLControllerTest {
 
         verify(cardService).getCardPrintings("Sol Ring");
     }
+
+    @Test
+    void searchAvatarCards_ShouldUseDefaultPaginationAndReturnEligiblePrintings() {
+        CardResponse jace = new CardResponse(
+            50L, null, "Jace, the Mind Sculptor", "mythic", "Legendary Planeswalker — Jace", 4.0,
+            "U", "U", "2xm", "Double Masters", null, null, List.of(), "Chris Rallis",
+            null, null, null, null, "https://cards.scryfall.io/art_crop/jace-2xm.jpg", null
+        );
+        when(cardService.searchAvatarCards("jace", 0, 24)).thenReturn(List.of(jace));
+
+        graphQlTester.document("""
+                query {
+                    searchAvatarCards(query: "jace") {
+                        cardId
+                        cardName
+                        cardSet
+                        artCropUri
+                    }
+                }
+                """)
+            .execute()
+            .path("searchAvatarCards[0].cardId").entity(String.class).isEqualTo("50")
+            .path("searchAvatarCards[0].cardSet").entity(String.class).isEqualTo("2xm")
+            .path("searchAvatarCards[0].artCropUri").entity(String.class)
+            .isEqualTo("https://cards.scryfall.io/art_crop/jace-2xm.jpg");
+
+        verify(cardService).searchAvatarCards("jace", 0, 24);
+    }
 }

@@ -32,16 +32,30 @@ export type ErrorClassification =
   | "InvalidSyntax"
   | "ValidationError";
 
+export interface AvatarCardSummary {
+  cardId: string;
+  cardName: string;
+  flavorName?: string | null;
+  cardType: string | null;
+  cardSet: string | null;
+  cardSetName: string | null;
+  collectorNumber?: string | null;
+  artist: string | null;
+  artCropUri: string | null;
+}
+
 export interface User {
   id: string;
   username: string;
   email: string;
   role: string;
+  avatarCard?: AvatarCardSummary | null;
 }
 
 export interface PublicUser {
   id: string;
   username: string;
+  avatarCard?: AvatarCardSummary | null;
 }
 
 export interface AuthPayload {
@@ -204,4 +218,6 @@ export interface UpdateUserInput {
   username?: string | null;
   email?: string | null;
   password?: string | null;
+  avatarCardId?: string | null;
+  clearAvatar?: boolean | null;
 }

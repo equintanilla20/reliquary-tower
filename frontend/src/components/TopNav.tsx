@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { UserAvatar } from "@/components/UserAvatar";
 
 function TowerLogo() {
   return (
@@ -87,7 +88,13 @@ export function TopNav() {
                 className="flex items-center gap-2 rounded-md border border-cyber-indigo/80 bg-surface px-2.5 py-1.5 font-mono text-xs text-ink transition-colors hover:border-cyber-blue hover:text-cyber-cyan"
                 title={`View ${user.username}'s profile`}
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-cyber-cyan" />
+                <UserAvatar
+                  username={user.username}
+                  avatarCard={user.avatarCard}
+                  size="xs"
+                  rounded="full"
+                  decorative
+                />
                 <span>{user.username}</span>
               </Link>
               <button

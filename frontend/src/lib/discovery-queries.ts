@@ -112,6 +112,17 @@ export const OMNIBAR_SEARCH_QUERY = /* GraphQL */ `
     users: searchUsers(query: $query, page: 0, size: 5) {
       id
       username
+      avatarCard {
+        cardId
+        cardName
+        flavorName
+        cardType
+        cardSet
+        cardSetName
+        collectorNumber
+        artist
+        artCropUri
+      }
     }
     cards: searchCards(filter: $cardFilter, page: 0, size: 6) {
       cardId

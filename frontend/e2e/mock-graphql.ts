@@ -39,7 +39,7 @@ const CATALOG: Card[] = [
     imageUriNormal: null,
     imageUriLarge: null,
     imageUriPng: null,
-    artCropUri: null,
+    artCropUri: "https://cards.scryfall.io/art_crop/front/giada-snc.jpg",
     borderCropUri: null,
   },
   {
@@ -65,7 +65,7 @@ const CATALOG: Card[] = [
     imageUriNormal: null,
     imageUriLarge: null,
     imageUriPng: null,
-    artCropUri: null,
+    artCropUri: "https://cards.scryfall.io/art_crop/front/lyra-dom.jpg",
     borderCropUri: null,
   },
   {
@@ -275,6 +275,13 @@ export class MockReliquaryBackend {
 
   async attach(target: Page | BrowserContext): Promise<void> {
     await target.route("**/graphql", (route) => this.handleRoute(route));
+    await target.route("https://cards.scryfall.io/**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="#383e65"/></svg>',
+      })
+    );
   }
 
   private async handleRoute(route: Route): Promise<void> {
@@ -347,6 +354,7 @@ export class MockReliquaryBackend {
             username: created.username,
             email: created.email,
             role: created.role,
+            avatarCard: created.avatarCard ?? null,
           },
         },
       });
@@ -377,6 +385,7 @@ export class MockReliquaryBackend {
             username: found.username,
             email: found.email,
             role: found.role,
+            avatarCard: found.avatarCard ?? null,
           },
         },
       });
@@ -390,8 +399,65 @@ export class MockReliquaryBackend {
           username: viewer.username,
           email: viewer.email,
           role: viewer.role,
+          avatarCard: viewer.avatarCard ?? null,
         },
       });
+    }
+
+    if (query.includes("mutation UpdateUserProfile")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      const input = vars.input as {
+        username?: string | null;
+        email?: string | null;
+        password?: string | null;
+        avatarCardId?: string | null;
+        clearAvatar?: boolean | null;
+      };
+      if (input.username) viewer.username = input.username;
+      if (input.email) viewer.email = input.email;
+      if (input.password) viewer.password = input.password;
+      if (input.clearAvatar) {
+        viewer.avatarCard = null;
+      } else if (input.avatarCardId) {
+        const card = findCard(String(input.avatarCardId));
+        viewer.avatarCard = {
+          cardId: card.cardId,
+          cardName: card.cardName,
+          flavorName: card.flavorName ?? null,
+          cardType: card.cardType,
+          cardSet: card.cardSet,
+          cardSetName: card.cardSetName,
+          collectorNumber: card.collectorNumber ?? null,
+          artist: card.artist,
+          artCropUri: card.artCropUri,
+        };
+      }
+      return respond({
+        updateUserProfile: {
+          id: viewer.id,
+          username: viewer.username,
+          email: viewer.email,
+          role: viewer.role,
+          avatarCard: viewer.avatarCard ?? null,
+        },
+      });
+    }
+
+    if (query.includes("query SearchAvatarCards")) {
+      const q = String(vars.query ?? "").toLowerCase();
+      const cards = CATALOG.filter((c) => {
+        if (!c.artCropUri) return false;
+        const type = (c.cardType ?? "").toLowerCase();
+        const eligible =
+          type.includes("planeswalker") ||
+          (type.includes("legendary") && type.includes("creature"));
+        if (!eligible) return false;
+        return (
+          c.cardName.toLowerCase().includes(q) ||
+          (c.flavorName ?? "").toLowerCase().includes(q)
+        );
+      });
+      return respond({ searchAvatarCards: cards });
     }
 
     // Omnibar
@@ -405,7 +471,11 @@ export class MockReliquaryBackend {
         .sort((a, b) => Number(b.deckId) - Number(a.deckId));
       const matchingUsers = this.users
         .filter((u) => u.username.toLowerCase().includes(q))
-        .map((u) => ({ id: u.id, username: u.username }));
+        .map((u) => ({
+          id: u.id,
+          username: u.username,
+          avatarCard: u.avatarCard ?? null,
+        }));
       const seenCardNames = new Set<string>();
       const matchingCards = CATALOG.filter((c) => {
         if (!c.cardName.toLowerCase().includes(q)) return false;
@@ -521,7 +591,17 @@ export class MockReliquaryBackend {
       const visible = this.decks.filter(
         (d) => d.username === username && this.canViewDeck(d, viewer)
       );
-      return respond({ allDecksForUser: visible });
+      const foundUser = this.users.find((u) => u.username === username);
+      return respond({
+        publicUserByUsername: foundUser
+          ? {
+              id: foundUser.id,
+              username: foundUser.username,
+              avatarCard: foundUser.avatarCard ?? null,
+            }
+          : null,
+        allDecksForUser: visible,
+      });
     }
 
     // Deck detail bundle & ownership

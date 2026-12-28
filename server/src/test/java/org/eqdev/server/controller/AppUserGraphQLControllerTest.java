@@ -5,11 +5,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.eqdev.server.dto.LoginRequest;
 import org.eqdev.server.dto.RegisterUser;
 import org.eqdev.server.dto.UpdateUserProfile;
 import org.eqdev.server.dto.response.AuthResponse;
+import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.PublicUserResponse;
 import org.eqdev.server.dto.response.UserResponse;
 import org.eqdev.server.security.WithMockJwt;
@@ -156,5 +158,36 @@ class AppUserGraphQLControllerTest {
             .execute()
             .path("searchUsers[0].id").entity(String.class).isEqualTo("7")
             .path("searchUsers[0].username").entity(String.class).isEqualTo("jace_beleren");
+    }
+
+    @Test
+    void publicUserByUsername_ShouldReturnPublicUserWithAvatarCard() {
+        CardResponse avatar = new CardResponse(
+            50L, null, "Jace, the Mind Sculptor", "mythic", "Legendary Planeswalker — Jace", 4.0,
+            "U", "U", "wwk", "Worldwake", null, null, List.of(), "Jason Chan",
+            null, null, null, null, "https://cards.scryfall.io/art_crop/front/jace.jpg", null
+        );
+        when(appUserService.findPublicUserByUsername("jace_beleren"))
+            .thenReturn(Optional.of(new PublicUserResponse(7L, "jace_beleren", avatar)));
+
+        graphQlTester.document("""
+                query {
+                    publicUserByUsername(username: "jace_beleren") {
+                        id
+                        username
+                        avatarCard {
+                            cardId
+                            cardName
+                            artCropUri
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("publicUserByUsername.id").entity(String.class).isEqualTo("7")
+            .path("publicUserByUsername.username").entity(String.class).isEqualTo("jace_beleren")
+            .path("publicUserByUsername.avatarCard.cardName").entity(String.class).isEqualTo("Jace, the Mind Sculptor")
+            .path("publicUserByUsername.avatarCard.artCropUri").entity(String.class)
+            .isEqualTo("https://cards.scryfall.io/art_crop/front/jace.jpg");
     }
 }

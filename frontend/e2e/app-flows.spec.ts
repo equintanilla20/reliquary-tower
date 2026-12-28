@@ -19,6 +19,7 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await expect(page.getByText("Sol Ring Ramp")).toBeVisible();
     await expect(page.getByText("Mono Red Standard")).toBeVisible();
     await expect(page.getByRole("link", { name: "Collection" })).toHaveCount(0);
+    await expect(page.getByText(/© 2026 Ezekiel Quintanilla/i)).toBeVisible();
 
     // Format filter works
     await page.getByRole("button", { name: "Standard" }).click();
@@ -104,6 +105,21 @@ test.describe("Reliquary Tower E2E Flows", () => {
 
     await page.getByRole("button", { name: "Increase Sol Ring quantity" }).click();
     await expect(inventoryRow.getByText("3", { exact: true })).toBeVisible();
+
+    // Set card-art profile picture in Account tab -> verify on Profile page
+    await page.getByRole("tab", { name: "Account" }).click();
+    await page
+      .getByLabel(/search planeswalkers & legendary creatures/i)
+      .fill("giada");
+    await page.getByRole("button", { name: /giada, font of hope/i }).click();
+    await page.getByRole("button", { name: "Save avatar" }).click();
+    await expect(page.getByText("Profile picture updated.")).toBeVisible();
+
+    await page.getByRole("link", { name: "cyber_mage" }).click();
+    await expect(page).toHaveURL(/\/users\/cyber_mage$/);
+    await expect(
+      page.getByRole("img", { name: /cyber_mage avatar \(Giada, Font of Hope\)/i })
+    ).toBeVisible();
   });
 
   test("owner builds private commander deck, verifies hidden from another user, then publishes", async ({

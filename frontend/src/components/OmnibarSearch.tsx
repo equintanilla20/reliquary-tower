@@ -14,6 +14,7 @@ import {
 } from "@/lib/discovery-queries";
 import { ApiError, graphqlRequest } from "@/lib/graphql-client";
 import { ManaPips } from "@/components/ManaPips";
+import { UserAvatar } from "@/components/UserAvatar";
 
 const MIN_QUERY_LENGTH = 2;
 const DEBOUNCE_MS = 250;
@@ -276,9 +277,13 @@ export function OmnibarSearch() {
                           onClick={() => setIsOpen(false)}
                           className="flex items-center gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-cyber-indigo/40"
                         >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyber-cyan/50 bg-void font-mono text-xs font-semibold text-cyber-cyan uppercase">
-                            {user.username.slice(0, 2)}
-                          </span>
+                          <UserAvatar
+                            username={user.username}
+                            avatarCard={user.avatarCard}
+                            size="sm"
+                            rounded="full"
+                            decorative
+                          />
                           <div className="min-w-0">
                             <p className="truncate font-mono text-sm text-ink">
                               @{user.username}

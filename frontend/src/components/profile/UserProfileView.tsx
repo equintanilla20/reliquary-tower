@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import type { DeckFormat } from "@/lib/api-types";
-import { USER_PUBLIC_DECKS_QUERY } from "@/lib/collection-queries";
+import type { DeckFormat, PublicUser } from "@/lib/api-types";
+import {
+  USER_PUBLIC_DECKS_QUERY,
+  type UserProfileBundleResponse,
+} from "@/lib/collection-queries";
 import type { BrowserDeck } from "@/lib/discovery-queries";
 import { ApiError, graphqlRequest } from "@/lib/graphql-client";
 import { DeckCardTile } from "@/components/DeckCardTile";
+import { UserAvatar } from "@/components/UserAvatar";
 
 type FormatFilter = "ALL" | DeckFormat;
 
@@ -17,6 +21,7 @@ interface UserProfileViewProps {
 
 export function UserProfileView({ username }: UserProfileViewProps) {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const [profileUser, setProfileUser] = useState<PublicUser | null>(null);
   const [decks, setDecks] = useState<BrowserDeck[]>([]);
   const [selectedFormat, setSelectedFormat] = useState<FormatFilter>("ALL");
   const [loading, setLoading] = useState(true);
@@ -25,15 +30,19 @@ export function UserProfileView({ username }: UserProfileViewProps) {
   const isOwnProfile = Boolean(
     isAuthenticated && user && user.username === username
   );
+  const displayedAvatarCard = isOwnProfile
+    ? (user?.avatarCard ?? profileUser?.avatarCard ?? null)
+    : (profileUser?.avatarCard ?? null);
 
   const loadDecks = useCallback(async () => {
     setError(null);
     try {
-      const data = await graphqlRequest<{ allDecksForUser: BrowserDeck[] }>(
+      const data = await graphqlRequest<UserProfileBundleResponse>(
         USER_PUBLIC_DECKS_QUERY,
         { username },
         { skipUnauthorizedHandler: true, retryAnonymousOn401: true }
       );
+      setProfileUser(data.publicUserByUsername ?? null);
       setDecks(data.allDecksForUser);
     } catch (err) {
       setError(
@@ -69,9 +78,12 @@ export function UserProfileView({ username }: UserProfileViewProps) {
       <header className="cyber-panel rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-cyber-cyan/60 bg-void font-mono text-lg font-bold text-cyber-cyan uppercase">
-              {username.slice(0, 2)}
-            </div>
+            <UserAvatar
+              username={username}
+              avatarCard={displayedAvatarCard}
+              size="md"
+              rounded="xl"
+            />
             <div>
               <p className="font-mono text-[11px] tracking-[0.2em] text-cyber-cyan uppercase">
                 Builder Profile
@@ -93,12 +105,20 @@ export function UserProfileView({ username }: UserProfileViewProps) {
           </div>
 
           {isOwnProfile && (
-            <Link
-              href="/collection"
-              className="cyber-glow-orange self-start rounded-lg bg-cyber-orange px-4 py-2 text-xs font-semibold text-void hover:brightness-110 sm:self-auto"
-            >
-              Manage Collection
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <Link
+                href="/collection?tab=account"
+                className="rounded-lg border border-cyber-indigo/80 bg-surface px-3.5 py-2 font-mono text-xs text-ink transition-colors hover:border-cyber-cyan/70 hover:text-cyber-cyan"
+              >
+                Edit avatar
+              </Link>
+              <Link
+                href="/collection"
+                className="cyber-glow-orange rounded-lg bg-cyber-orange px-4 py-2 text-xs font-semibold text-void hover:brightness-110"
+              >
+                Manage Collection
+              </Link>
+            </div>
           )}
         </div>
       </header>

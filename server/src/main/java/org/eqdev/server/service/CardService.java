@@ -3,6 +3,7 @@ package org.eqdev.server.service;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -45,6 +46,38 @@ public class CardService {
             .stream()
             .map(CardResponse::from)
             .toList();
+    }
+
+    public List<CardResponse> searchAvatarCards(String query, int page, int size) {
+        String trimmed = query == null ? "" : query.trim();
+        Pageable pageable = PageRequest.of(page, size);
+        return cardRepository.searchAvatarCards(trimmed, pageable).stream()
+            .filter(CardService::isEligibleAvatarCard)
+            .map(CardResponse::from)
+            .toList();
+    }
+
+    public static boolean isEligibleAvatarType(String cardType) {
+        if (cardType == null || cardType.isBlank()) {
+            return false;
+        }
+        for (String face : cardType.split("//")) {
+            String lower = face.toLowerCase(Locale.ROOT);
+            if (lower.contains("planeswalker")) {
+                return true;
+            }
+            if (lower.contains("legendary") && lower.contains("creature")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isEligibleAvatarCard(Card card) {
+        return card != null
+            && isEligibleAvatarType(card.getCardType())
+            && card.getArtCropUri() != null
+            && !card.getArtCropUri().isBlank();
     }
 
     public List<CardResponse> searchCardsAdvanced(CardFilter filter, int page, int size) {

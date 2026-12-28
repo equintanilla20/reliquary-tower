@@ -1,5 +1,10 @@
-import type { Card, UserInventory } from "./api-types";
+import type { AvatarCardSummary, Card, PublicUser, UserInventory } from "./api-types";
 import type { BrowserDeck } from "./discovery-queries";
+
+export interface UserProfileBundleResponse {
+  publicUserByUsername: PublicUser | null;
+  allDecksForUser: BrowserDeck[];
+}
 
 export interface CollectionBundleResponse {
   myDecks: BrowserDeck[];
@@ -54,6 +59,21 @@ export const COLLECTION_BUNDLE_QUERY = /* GraphQL */ `
 
 export const USER_PUBLIC_DECKS_QUERY = /* GraphQL */ `
   query AllDecksForUser($username: String!) {
+    publicUserByUsername(username: $username) {
+      id
+      username
+      avatarCard {
+        cardId
+        cardName
+        flavorName
+        cardType
+        cardSet
+        cardSetName
+        collectorNumber
+        artist
+        artCropUri
+      }
+    }
     allDecksForUser(username: $username) {
       deckId
       deckName
@@ -156,6 +176,22 @@ export const REMOVE_CARD_FROM_INVENTORY_MUTATION = /* GraphQL */ `
   }
 `;
 
+export const SEARCH_AVATAR_CARDS_QUERY = /* GraphQL */ `
+  query SearchAvatarCards($query: String!) {
+    searchAvatarCards(query: $query, page: 0, size: 24) {
+      cardId
+      cardName
+      flavorName
+      cardType
+      cardSet
+      cardSetName
+      collectorNumber
+      artist
+      artCropUri
+    }
+  }
+`;
+
 export const UPDATE_USER_PROFILE_MUTATION = /* GraphQL */ `
   mutation UpdateUserProfile($input: UpdateUserInput!) {
     updateUserProfile(input: $input) {
@@ -163,6 +199,17 @@ export const UPDATE_USER_PROFILE_MUTATION = /* GraphQL */ `
       username
       email
       role
+      avatarCard {
+        cardId
+        cardName
+        flavorName
+        cardType
+        cardSet
+        cardSetName
+        collectorNumber
+        artist
+        artCropUri
+      }
     }
   }
 `;
@@ -172,6 +219,8 @@ export const DELETE_ACCOUNT_MUTATION = /* GraphQL */ `
     deleteAccount
   }
 `;
+
+export type AvatarSearchCard = AvatarCardSummary;
 
 export type InventorySearchCard = Pick<
   Card,

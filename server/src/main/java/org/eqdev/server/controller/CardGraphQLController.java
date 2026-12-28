@@ -59,6 +59,18 @@ public class CardGraphQLController {
     }
 
     @QueryMapping
+    public List<CardResponse> searchAvatarCards(
+        @Argument @NotBlank String query,
+        @Argument @Min(0) Integer page,
+        @Argument @Min(1) @Max(100) Integer size
+    ) {
+        int pageNum = page != null ? page : 0;
+        int pageSize = size != null ? size : 24;
+        log.debug("GraphQL Query received: searchAvatarCards for query: {}, page: {}, size: {}", query, pageNum, pageSize);
+        return cardService.searchAvatarCards(query, pageNum, pageSize);
+    }
+
+    @QueryMapping
     public Optional<CardResponse> cardByCardId(@Argument Long cardId) {
         log.debug("GraphQL Query received: cardByCardId for card ID: {}", cardId);
         return cardService.getCardById(cardId);
