@@ -23,15 +23,19 @@ Built as a production-deployed showcase of end-to-end software engineering: cont
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     User["Browser"] --> Vercel["Vercel (Next.js 16 / React 19)"]
+    User -.->|Card Art CDN| Scryfall["Scryfall (API & CDN)"]
     Vercel -->|GraphQL over HTTPS| Caddy["Caddy Reverse Proxy (Auto-TLS)"]
+
     subgraph VPS["Hetzner Linux VPS (Docker Compose)"]
+        direction LR
         Caddy --> API["Spring Boot 4 / Java 21 GraphQL API"]
         API -->|127.0.0.1| PG[("PostgreSQL 15 + Flyway")]
     end
-    ETL["Python Scryfall ETL"] -.->|Bulk Sync| PG
-    User -.->|Card Art CDN| Scryfall["cards.scryfall.io"]
+
+    Scryfall -.->|Bulk Data API| ETL["Python Scryfall ETL"]
+    ETL -.->|Bulk Sync| PG
 ```
 
 ---
