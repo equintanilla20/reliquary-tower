@@ -198,3 +198,23 @@ jobs:
 
       - name: Deploy Prebuilt Bundle to Vercel Production
         run: vercel deploy --prebuilt --prod
+
+  publish-release:
+    if: github.actor == 'equintanilla20'
+    needs: [deploy-backend, deploy-frontend]
+    runs-on: self-hosted
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create GitHub Release and notify Discord
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DISCORD_RELEASE_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
+        run: python3 scripts/notify_discord_release.py --tag "${{ github.ref_name }}"
+
