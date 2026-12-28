@@ -20,16 +20,21 @@ public class DeckListParser {
         Pattern.CASE_INSENSITIVE
     );
     private static final Pattern SB_PREFIX_PATTERN = Pattern.compile("^SB:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern TRAILING_MARKER_PATTERN = Pattern.compile("\\s+\\*[A-Za-z0-9]+\\*\\s*$");
+    private static final Pattern TRAILING_MARKER_PATTERN = Pattern.compile(
+        "(?:\\s+\\*[A-Za-z0-9]+\\*|\\s+\\[(?:[^\\]]+)\\]|\\s+\\^(?:[^\\^]+)\\^|\\s+#\\S+|\\s+\\((?:F|E|Foil|Etched)\\))\\s*$",
+        Pattern.CASE_INSENSITIVE
+    );
     private static final Pattern QUANTITY_LINE_PATTERN = Pattern.compile("^(\\d+)\\s*[xX]?\\s+(.+)$");
     private static final Pattern SET_AND_COLLECTOR_PATTERN = Pattern.compile(
-        "^(.+?)\\s+\\(([A-Za-z0-9]{2,10})\\)(?:\\s+[A-Za-z0-9★\\-/]+)?\\s*$"
+        "^(.+?)\\s+\\(([A-Za-z0-9]{2,10})\\)(?:\\s+([A-Za-z0-9★☆†‡\\-/]+))?\\s*$"
     );
+    private static final Pattern SINGLE_SLASH_SEPARATOR = Pattern.compile("\\s+/\\s+");
 
     public record ParsedLine(
         int quantity,
         String cardName,
         String setCode,
+        String collectorNumber,
         DeckZone zone,
         String rawLine
     ) {}
@@ -93,21 +98,28 @@ public class DeckListParser {
             String cardSpec = qtyMatcher.group(2).trim();
             String cardName;
             String setCode = null;
+            String collectorNumber = null;
 
             Matcher setMatcher = SET_AND_COLLECTOR_PATTERN.matcher(cardSpec);
             if (setMatcher.matches()) {
                 cardName = setMatcher.group(1).trim();
                 setCode = setMatcher.group(2).trim().toLowerCase(Locale.ROOT);
+                String rawCollector = setMatcher.group(3);
+                if (rawCollector != null && !rawCollector.isBlank()) {
+                    collectorNumber = rawCollector.trim();
+                }
             } else {
                 cardName = cardSpec;
             }
+
+            cardName = SINGLE_SLASH_SEPARATOR.matcher(cardName).replaceAll(" // ").trim();
 
             if (cardName.isEmpty()) {
                 invalidLines.add(trimmed);
                 continue;
             }
 
-            parsedLines.add(new ParsedLine(quantity, cardName, setCode, lineZone, trimmed));
+            parsedLines.add(new ParsedLine(quantity, cardName, setCode, collectorNumber, lineZone, trimmed));
         }
 
         return new ParseResult(parsedLines, invalidLines);

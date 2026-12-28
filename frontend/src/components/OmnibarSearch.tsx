@@ -325,7 +325,16 @@ export function OmnibarSearch() {
                             </div>
                             <div className="min-w-0">
                               <p className="truncate text-sm font-medium text-ink">
-                                {card.cardName}
+                                {card.flavorName ? (
+                                  <>
+                                    {card.flavorName}{" "}
+                                    <span className="font-normal text-ink-muted">
+                                      ({card.cardName})
+                                    </span>
+                                  </>
+                                ) : (
+                                  card.cardName
+                                )}
                               </p>
                               <p className="truncate text-xs text-ink-muted">
                                 {card.cardType ?? "Card"}

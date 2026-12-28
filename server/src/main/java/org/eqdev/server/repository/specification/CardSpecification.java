@@ -63,8 +63,13 @@ public class CardSpecification {
     }
 
     public static Specification<Card> hasCardName(String cardName) {
-        return (root, query, cb) ->
-            cb.like(cb.lower(root.get("cardName")), "%" + cardName.toLowerCase() + "%");
+        return (root, query, cb) -> {
+            String pattern = "%" + cardName.toLowerCase() + "%";
+            return cb.or(
+                cb.like(cb.lower(root.get("cardName")), pattern),
+                cb.like(cb.lower(root.get("flavorName")), pattern)
+            );
+        };
     }
 
     public static Specification<Card> hasCmc(Double cmc) {

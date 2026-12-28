@@ -44,6 +44,8 @@ export interface OmnibarDeckResult {
 export interface OmnibarCardResult {
   cardId: string;
   cardName: string;
+  flavorName?: string | null;
+  collectorNumber?: string | null;
   cardType: string | null;
   cardSet: string | null;
   cardColors: string | null;
@@ -114,6 +116,8 @@ export const OMNIBAR_SEARCH_QUERY = /* GraphQL */ `
     cards: searchCards(filter: $cardFilter, page: 0, size: 6) {
       cardId
       cardName
+      flavorName
+      collectorNumber
       cardType
       cardSet
       cardColors

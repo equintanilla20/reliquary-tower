@@ -565,7 +565,16 @@ export function OwnerToolbar({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <p className="truncate text-sm font-medium text-ink">
-                              {card.cardName}
+                              {card.flavorName ? (
+                                <>
+                                  {card.flavorName}{" "}
+                                  <span className="font-normal text-ink-muted">
+                                    ({card.cardName})
+                                  </span>
+                                </>
+                              ) : (
+                                card.cardName
+                              )}
                             </p>
                             {disallowedColors.length > 0 && (
                               <span className="shrink-0 rounded border border-cyber-orange/70 bg-cyber-orange/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyber-orange">

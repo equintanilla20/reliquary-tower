@@ -83,6 +83,37 @@ class CardSearchQueryTest {
         assertEquals("Dragonback Lancer", tdmCards.get(0).cardName());
     }
 
+    @Test
+    void searchCards_ByFlavorName_ShouldFindOsgiliathAndMisterSinisterReskins() {
+        Card korHavenOriginal = card("Kor Haven", "rare", "Legendary Land", 0.0, null, null, "nem", "Nemesis");
+        Card osgiliath = card("Kor Haven", "rare", "Legendary Land", 0.0, null, null, "ltc", "Tales of Middle-earth Commander");
+        osgiliath.setFlavorName("Osgiliath, Fallen Capital");
+        osgiliath.setCollectorNumber("369");
+
+        Card endrekOriginal = card("Endrek Sahr, Master Breeder", "rare", "Legendary Creature — Human Wizard", 5.0, "B", "B", "tsp", "Time Spiral");
+        Card misterSinister = card("Endrek Sahr, Master Breeder", "rare", "Legendary Creature — Human Wizard", 5.0, "B", "B", "sld", "Secret Lair Drop");
+        misterSinister.setFlavorName("Mister Sinister, Hubris Unbound");
+        misterSinister.setCollectorNumber("1744");
+
+        cardRepository.saveAll(List.of(korHavenOriginal, osgiliath, endrekOriginal, misterSinister));
+
+        // Searching "Osgiliath, Fallen Capital" via searchCards (omnibar query) returns the LTC printing
+        CardFilter osgiliathFilter = new CardFilter("Osgiliath", null, null, null, null, null, null, null, null);
+        List<CardResponse> osgiliathResults = cardService.searchCardsAdvanced(osgiliathFilter, 0, 10);
+        assertEquals(1, osgiliathResults.size());
+        assertEquals("Kor Haven", osgiliathResults.get(0).cardName());
+        assertEquals("Osgiliath, Fallen Capital", osgiliathResults.get(0).flavorName());
+        assertEquals("ltc", osgiliathResults.get(0).cardSet());
+        assertEquals("369", osgiliathResults.get(0).collectorNumber());
+
+        // Searching "Mister Sinister" via searchCardsByName also matches flavorName
+        List<CardResponse> sinisterResults = cardService.searchCardsByName("Mister Sinister", 0, 10);
+        assertEquals(1, sinisterResults.size());
+        assertEquals("Endrek Sahr, Master Breeder", sinisterResults.get(0).cardName());
+        assertEquals("Mister Sinister, Hubris Unbound", sinisterResults.get(0).flavorName());
+        assertEquals("sld", sinisterResults.get(0).cardSet());
+    }
+
     private Card card(
         String name,
         String rarity,

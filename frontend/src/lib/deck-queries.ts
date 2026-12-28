@@ -132,6 +132,8 @@ export const CARD_PRINTINGS_QUERY = /* GraphQL */ `
       cardId
       scryfallId
       cardName
+      flavorName
+      collectorNumber
       cardSet
       cardSetName
       cardRarity
@@ -148,6 +150,8 @@ export const QUICK_CARD_SEARCH_QUERY = /* GraphQL */ `
     searchCards(filter: $filter, page: 0, size: 8) {
       cardId
       cardName
+      flavorName
+      collectorNumber
       cardType
       cardText
       cmc
@@ -306,6 +310,8 @@ export type QuickSearchCard = Pick<
   Card,
   | "cardId"
   | "cardName"
+  | "flavorName"
+  | "collectorNumber"
   | "cardType"
   | "cardText"
   | "cmc"
@@ -321,6 +327,8 @@ export type PrintingOption = Pick<
   | "cardId"
   | "scryfallId"
   | "cardName"
+  | "flavorName"
+  | "collectorNumber"
   | "cardSet"
   | "cardSetName"
   | "cardRarity"

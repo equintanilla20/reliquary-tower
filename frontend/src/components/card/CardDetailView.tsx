@@ -213,6 +213,7 @@ export function CardDetailView({ cardId }: CardDetailViewProps) {
                   {card.cardSet && (
                     <span className="rounded border border-cyber-indigo bg-void/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyber-cyan uppercase">
                       {card.cardSet}
+                      {card.collectorNumber ? ` #${card.collectorNumber}` : ""}
                     </span>
                   )}
                   {card.cardRarity && (
@@ -230,8 +231,13 @@ export function CardDetailView({ cardId }: CardDetailViewProps) {
                 </div>
 
                 <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-                  {card.cardName}
+                  {card.flavorName ?? card.cardName}
                 </h1>
+                {card.flavorName && (
+                  <p className="mt-0.5 font-mono text-xs text-cyber-cyan/85">
+                    Oracle name: {card.cardName}
+                  </p>
+                )}
                 {card.cardType && (
                   <p className="mt-1 text-sm text-ink-muted">{card.cardType}</p>
                 )}

@@ -32,6 +32,12 @@ public class Card {
     @Column(name = "card_name", nullable = false)
     private String cardName;
 
+    @Column(name = "flavor_name")
+    private String flavorName;
+
+    @Column(name = "collector_number")
+    private String collectorNumber;
+
     @Column(name = "card_rarity")
     private String cardRarity;
 
@@ -128,6 +134,8 @@ public class Card {
     public Long getCardId() { return cardId; }
     public UUID getScryfallId() { return scryfallId; }
     public String getCardName() { return cardName; }
+    public String getFlavorName() { return flavorName; }
+    public String getCollectorNumber() { return collectorNumber; }
     public String getCardRarity() { return cardRarity; }
     public String getCardType() { return cardType; }
     public Double getCmc() { return cmc; }
@@ -162,6 +170,8 @@ public class Card {
     public void setCardId(Long cardId) { this.cardId = cardId; }
     public void setScryfallId(UUID scryfallId) { this.scryfallId = scryfallId; }
     public void setCardName(String cardName) { this.cardName = cardName; }
+    public void setFlavorName(String flavorName) { this.flavorName = flavorName; }
+    public void setCollectorNumber(String collectorNumber) { this.collectorNumber = collectorNumber; }
     public void setCardRarity(String cardRarity) { this.cardRarity = cardRarity; }
     public void setCardType(String cardType) { this.cardType = cardType; }
     public void setCmc(Double cmc) { this.cmc = cmc; }

@@ -160,6 +160,54 @@ class SyncScryfallTests(unittest.TestCase):
         cards_from_array = list(iter_cards_from_binary_stream(io.BytesIO(json_array)))
         self.assertEqual([c["name"] for c in cards_from_array], ["Plains", "Island"])
 
+    def test_parse_flavor_name_and_collector_number_for_reskins(self):
+        mister_sinister = {
+            "id": "11111111-1111-1111-1111-111111111111",
+            "name": "Endrek Sahr, Master Breeder",
+            "flavor_name": "Mister Sinister, Hubris Unbound",
+            "collector_number": "1744",
+            "lang": "en",
+            "layout": "normal",
+            "set": "sld",
+            "set_name": "Secret Lair Drop",
+        }
+        osgiliath = {
+            "id": "22222222-2222-2222-2222-222222222222",
+            "name": "Kor Haven",
+            "flavor_name": "Osgiliath, Fallen Capital",
+            "collector_number": "369",
+            "lang": "en",
+            "layout": "normal",
+            "set": "ltc",
+            "set_name": "Tales of Middle-earth Commander",
+        }
+        dfc_reskin = {
+            "id": "33333333-3333-3333-3333-333333333333",
+            "name": "Front Oracle // Back Oracle",
+            "collector_number": "999",
+            "lang": "en",
+            "layout": "transform",
+            "set": "sld",
+            "card_faces": [
+                {"name": "Front Oracle", "flavor_name": "Front Flavor"},
+                {"name": "Back Oracle", "flavor_name": "Back Flavor"},
+            ],
+        }
+
+        parsed_sinister = to_dict(parse_card(mister_sinister))
+        self.assertEqual(parsed_sinister["card_name"], "Endrek Sahr, Master Breeder")
+        self.assertEqual(parsed_sinister["flavor_name"], "Mister Sinister, Hubris Unbound")
+        self.assertEqual(parsed_sinister["collector_number"], "1744")
+
+        parsed_osgiliath = to_dict(parse_card(osgiliath))
+        self.assertEqual(parsed_osgiliath["card_name"], "Kor Haven")
+        self.assertEqual(parsed_osgiliath["flavor_name"], "Osgiliath, Fallen Capital")
+        self.assertEqual(parsed_osgiliath["collector_number"], "369")
+
+        parsed_dfc = to_dict(parse_card(dfc_reskin))
+        self.assertEqual(parsed_dfc["flavor_name"], "Front Flavor // Back Flavor")
+        self.assertEqual(parsed_dfc["collector_number"], "999")
+
 
 if __name__ == "__main__":
     unittest.main()

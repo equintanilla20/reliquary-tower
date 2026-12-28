@@ -157,11 +157,19 @@ export function PrintingPickerModal({
                     <div className="mt-2 flex items-center justify-between gap-1 font-mono text-[11px]">
                       <span className="truncate font-semibold text-ink uppercase">
                         {printing.cardSet ?? "SET"}
+                        {printing.collectorNumber
+                          ? ` #${printing.collectorNumber}`
+                          : ""}
                       </span>
                       {isCurrent && (
                         <span className="text-cyber-cyan">Active</span>
                       )}
                     </div>
+                    {printing.flavorName && (
+                      <p className="truncate text-[11px] font-medium text-cyber-yellow/90">
+                        {printing.flavorName}
+                      </p>
+                    )}
                     {printing.cardSetName && (
                       <p className="truncate text-[11px] text-ink-muted">
                         {printing.cardSetName}

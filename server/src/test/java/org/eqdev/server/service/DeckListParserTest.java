@@ -88,4 +88,45 @@ class DeckListParserTest {
         assertTrue(result.invalidLines().contains("0 Sol Ring"));
         assertTrue(result.invalidLines().contains("1000 Plains"));
     }
+
+    @Test
+    void parse_SecretLairArchidektAndSpecialCollectorLines_ShouldExtractSetCollectorAndCleanName() {
+        String text = """
+            1 Mister Sinister, Hubris Unbound (SLD) 1744 *F*
+            1 Osgiliath, Fallen Capital (LTC) 369 [Land] ^Have,#37d67a^
+            1 Sol Ring (SLD) 1512† *E* #Ramp
+            1 Command Tower (SLD) 1423★ (F)
+            1 Delver of Secrets / Insectile Aberration (ISD) 51
+            """;
+
+        DeckListParser.ParseResult result = parser.parse(text);
+
+        assertTrue(result.invalidLines().isEmpty());
+        assertEquals(5, result.parsedLines().size());
+
+        DeckListParser.ParsedLine sinister = result.parsedLines().get(0);
+        assertEquals("Mister Sinister, Hubris Unbound", sinister.cardName());
+        assertEquals("sld", sinister.setCode());
+        assertEquals("1744", sinister.collectorNumber());
+
+        DeckListParser.ParsedLine osgiliath = result.parsedLines().get(1);
+        assertEquals("Osgiliath, Fallen Capital", osgiliath.cardName());
+        assertEquals("ltc", osgiliath.setCode());
+        assertEquals("369", osgiliath.collectorNumber());
+
+        DeckListParser.ParsedLine solRing = result.parsedLines().get(2);
+        assertEquals("Sol Ring", solRing.cardName());
+        assertEquals("sld", solRing.setCode());
+        assertEquals("1512†", solRing.collectorNumber());
+
+        DeckListParser.ParsedLine tower = result.parsedLines().get(3);
+        assertEquals("Command Tower", tower.cardName());
+        assertEquals("sld", tower.setCode());
+        assertEquals("1423★", tower.collectorNumber());
+
+        DeckListParser.ParsedLine delver = result.parsedLines().get(4);
+        assertEquals("Delver of Secrets // Insectile Aberration", delver.cardName());
+        assertEquals("isd", delver.setCode());
+        assertEquals("51", delver.collectorNumber());
+    }
 }
