@@ -10,6 +10,7 @@ import type {
   DeckValidationResult,
 } from "@/lib/api-types";
 import { formatDeckFormatLabel } from "@/lib/deck-helpers";
+import { ManaCost } from "@/components/ManaCost";
 
 interface DeckAnalyticsSidebarProps {
   previewCard: DeckCard | null;
@@ -51,37 +52,33 @@ export function DeckAnalyticsSidebar({
     stats?.colorDistribution.reduce((sum, c) => sum + c.count, 0) ?? 0;
 
   return (
-    <aside className="space-y-4 lg:sticky lg:top-20">
+    <aside className="space-y-3.5 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1">
       {/* Hover Card Preview */}
       {previewCard && (
         <div className="cyber-panel hidden overflow-hidden rounded-xl p-3 lg:block">
           <Link
             href={`/cards/${previewCard.card.cardId}`}
-            className="relative block aspect-[488/680] w-full overflow-hidden rounded-lg border border-cyber-indigo/70 bg-void"
+            className="relative mx-auto block aspect-[488/680] w-full max-w-[220px] overflow-hidden rounded-lg border border-cyber-indigo/70 bg-void"
           >
             {previewImg ? (
               <Image
                 src={previewImg}
                 alt={previewCard.card.cardName}
                 fill
-                sizes="280px"
+                sizes="220px"
                 className="object-cover"
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center p-4 text-center font-mono text-xs text-ink-muted">
-                {previewCard.card.cardName}
+                {previewCard.card.flavorName ?? previewCard.card.cardName}
               </div>
             )}
           </Link>
-          <div className="mt-2.5 flex items-center justify-between gap-2 px-1">
+          <div className="mt-2 flex items-center justify-between gap-2 px-1">
             <p className="truncate text-xs font-medium text-ink">
-              {previewCard.card.cardName}
+              {previewCard.card.flavorName ?? previewCard.card.cardName}
             </p>
-            {previewCard.card.cardSet && (
-              <span className="shrink-0 font-mono text-[10px] text-ink-muted uppercase">
-                {previewCard.card.cardSet}
-              </span>
-            )}
+            <ManaCost manaCost={previewCard.card.manaCost} size="sm" />
           </div>
         </div>
       )}

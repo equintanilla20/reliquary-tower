@@ -208,6 +208,52 @@ class SyncScryfallTests(unittest.TestCase):
         self.assertEqual(parsed_dfc["flavor_name"], "Front Flavor // Back Flavor")
         self.assertEqual(parsed_dfc["collector_number"], "999")
 
+    def test_parse_mana_cost_for_normal_split_dfc_and_lands(self):
+        normal_spell = {
+            "id": "44444444-4444-4444-4444-444444444444",
+            "name": "Atraxa, Grand Unifier",
+            "mana_cost": "{3}{G}{W}{U}{B}",
+            "cmc": 7,
+            "lang": "en",
+            "layout": "normal",
+            "set": "one",
+        }
+        split_card = {
+            "id": "55555555-5555-5555-5555-555555555555",
+            "name": "Fire // Ice",
+            "mana_cost": "{1}{R} // {1}{U}",
+            "cmc": 4,
+            "lang": "en",
+            "layout": "split",
+            "set": "mh2",
+        }
+        mdfc_card = {
+            "id": "66666666-6666-6666-6666-666666666666",
+            "name": "Valki, God of Lies // Tibalt, Cosmic Impostor",
+            "cmc": 2,
+            "lang": "en",
+            "layout": "modal_dfc",
+            "set": "khm",
+            "card_faces": [
+                {"name": "Valki, God of Lies", "mana_cost": "{1}{B}"},
+                {"name": "Tibalt, Cosmic Impostor", "mana_cost": "{5}{B}{R}"},
+            ],
+        }
+        basic_land = {
+            "id": "77777777-7777-7777-7777-777777777777",
+            "name": "Plains",
+            "mana_cost": "",
+            "cmc": 0,
+            "lang": "en",
+            "layout": "normal",
+            "set": "fdn",
+        }
+
+        self.assertEqual(to_dict(parse_card(normal_spell))["mana_cost"], "{3}{G}{W}{U}{B}")
+        self.assertEqual(to_dict(parse_card(split_card))["mana_cost"], "{1}{R} // {1}{U}")
+        self.assertEqual(to_dict(parse_card(mdfc_card))["mana_cost"], "{1}{B} // {5}{B}{R}")
+        self.assertIsNone(to_dict(parse_card(basic_land))["mana_cost"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -78,6 +78,7 @@ export interface Card {
   collectorNumber?: string | null;
   cardRarity: string | null;
   cardType: string | null;
+  manaCost?: string | null;
   cmc: number | null;
   cardColors: string | null;
   cardColorIdentity: string | null;

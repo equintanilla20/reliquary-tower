@@ -22,6 +22,7 @@ export const CARD_BY_ID_QUERY = /* GraphQL */ `
       collectorNumber
       cardRarity
       cardType
+      manaCost
       cmc
       cardColors
       cardColorIdentity

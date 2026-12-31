@@ -54,6 +54,7 @@ CARD_COLUMNS = (
     "collector_number",
     "card_rarity",
     "card_type",
+    "mana_cost",
     "cmc",
     "card_colors",
     "card_color_identity",
@@ -113,6 +114,19 @@ def _extract_card_type(raw: dict[str, Any]) -> Optional[str]:
     return " // ".join(face_types) if face_types else None
 
 
+def _extract_mana_cost(raw: dict[str, Any]) -> Optional[str]:
+    mana_cost = raw.get("mana_cost")
+    if isinstance(mana_cost, str) and mana_cost.strip():
+        return mana_cost.strip()
+    faces = raw.get("card_faces") or []
+    face_costs = [
+        face.get("mana_cost", "").strip()
+        for face in faces
+        if isinstance(face.get("mana_cost"), str) and face.get("mana_cost", "").strip()
+    ]
+    return " // ".join(face_costs) if face_costs else None
+
+
 def _extract_card_text(raw: dict[str, Any]) -> Optional[str]:
     oracle_text = raw.get("oracle_text")
     if oracle_text is not None:
@@ -170,6 +184,7 @@ def parse_card(raw: dict[str, Any]) -> tuple[Any, ...]:
         raw.get("collector_number"),
         raw.get("rarity"),
         _extract_card_type(raw),
+        _extract_mana_cost(raw),
         cmc,
         _extract_colors(raw),
         _join_unique(raw.get("color_identity") or []),

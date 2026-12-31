@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { DeckCard, DeckFormat } from "@/lib/api-types";
 import { parseColorCodes } from "@/lib/deck-helpers";
+import { ManaCost } from "@/components/ManaCost";
 import { ManaPips } from "@/components/ManaPips";
 
 interface CommanderShowcaseProps {
@@ -159,26 +160,30 @@ export function CommanderShowcase({
                         href={`/cards/${entry.card.cardId}`}
                         className="text-lg font-semibold tracking-tight text-ink transition-colors hover:text-cyber-cyan"
                       >
-                        {entry.card.cardName}
+                        {entry.card.flavorName ?? entry.card.cardName}
                       </Link>
+                      {entry.card.flavorName && (
+                        <p className="mt-0.5 font-mono text-[11px] text-cyber-cyan/80">
+                          {entry.card.cardName}
+                        </p>
+                      )}
                       {entry.card.cardType && (
                         <p className="mt-0.5 text-xs text-ink-muted">
                           {entry.card.cardType}
                         </p>
                       )}
                     </div>
-                    <ManaPips colors={identity} size="md" />
+                    {entry.card.manaCost ? (
+                      <ManaCost manaCost={entry.card.manaCost} size="md" />
+                    ) : (
+                      <ManaPips colors={identity} size="md" />
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-muted">
                     {entry.card.cardSet && (
                       <span className="rounded border border-cyber-indigo/80 bg-surface px-2 py-0.5 uppercase">
                         {entry.card.cardSet}
-                      </span>
-                    )}
-                    {entry.card.cmc !== null && (
-                      <span className="rounded border border-cyber-indigo/80 bg-surface px-2 py-0.5">
-                        MV {entry.card.cmc}
                       </span>
                     )}
                     {entry.card.artist && (

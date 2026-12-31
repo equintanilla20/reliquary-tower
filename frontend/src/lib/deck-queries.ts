@@ -15,8 +15,11 @@ export const DECK_CARD_FIELDS_FRAGMENT = /* GraphQL */ `
       cardId
       scryfallId
       cardName
+      flavorName
+      collectorNumber
       cardRarity
       cardType
+      manaCost
       cmc
       cardColors
       cardColorIdentity
@@ -154,6 +157,7 @@ export const QUICK_CARD_SEARCH_QUERY = /* GraphQL */ `
       collectorNumber
       cardType
       cardText
+      manaCost
       cmc
       cardColors
       cardColorIdentity
@@ -170,6 +174,7 @@ export const COMMANDER_SEARCH_QUERY = /* GraphQL */ `
       cardId
       cardName
       cardType
+      manaCost
       cmc
       cardColors
       cardColorIdentity
@@ -314,6 +319,7 @@ export type QuickSearchCard = Pick<
   | "collectorNumber"
   | "cardType"
   | "cardText"
+  | "manaCost"
   | "cmc"
   | "cardColors"
   | "cardColorIdentity"

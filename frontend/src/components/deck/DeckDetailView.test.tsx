@@ -46,6 +46,7 @@ function makeBundle(): DeckDetailBundleResponse {
             cardName: "Giada, Font of Hope",
             cardRarity: "rare",
             cardType: "Legendary Creature — Angel",
+            manaCost: "{1}{W}",
             cmc: 2,
             cardColors: "W",
             cardColorIdentity: "W",
@@ -73,6 +74,7 @@ function makeBundle(): DeckDetailBundleResponse {
             cardName: "Lyra Dawnbringer",
             cardRarity: "mythic",
             cardType: "Legendary Creature — Angel",
+            manaCost: "{3}{W}{W}",
             cmc: 5,
             cardColors: "W",
             cardColorIdentity: "W",
@@ -100,6 +102,7 @@ function makeBundle(): DeckDetailBundleResponse {
             cardName: "Sol Ring",
             cardRarity: "uncommon",
             cardType: "Artifact",
+            manaCost: "{1}",
             cmc: 1,
             cardColors: null,
             cardColorIdentity: null,
@@ -127,6 +130,7 @@ function makeBundle(): DeckDetailBundleResponse {
             cardName: "Plains",
             cardRarity: "common",
             cardType: "Basic Land — Plains",
+            manaCost: null,
             cmc: 0,
             cardColors: null,
             cardColorIdentity: "W",
@@ -220,6 +224,18 @@ describe("DeckDetailView", () => {
     expect(screen.getByText("Lyra Dawnbringer")).toBeInTheDocument();
     expect(screen.getByText("Sol Ring")).toBeInTheDocument();
     expect(screen.getByText("35x")).toBeInTheDocument();
+
+    // Official Scryfall SVG mana pips render instead of bare MV integers
+    const lyraMana = screen.getByLabelText("Mana cost {3}{W}{W}");
+    const lyraPips = Array.from(lyraMana.querySelectorAll("img")).map((img) =>
+      img.getAttribute("src")
+    );
+    expect(lyraPips).toEqual([
+      "https://svgs.scryfall.io/card-symbols/3.svg",
+      "https://svgs.scryfall.io/card-symbols/W.svg",
+      "https://svgs.scryfall.io/card-symbols/W.svg",
+    ]);
+    expect(screen.queryByText("MV 2")).not.toBeInTheDocument();
 
     // Legality violations toggle
     expect(screen.getByText("1 Issue")).toBeInTheDocument();

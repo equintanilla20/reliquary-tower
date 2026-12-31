@@ -202,6 +202,7 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await expect(
       ownerPage.getByRole("heading", { name: "Artifacts" })
     ).toBeVisible();
+    await expect(ownerPage.getByLabel("Mana cost {1}").first()).toBeVisible();
 
     // Quick add 5 Plains via Basic Lands strip
     await ownerPage.getByRole("button", { name: "x5" }).click();

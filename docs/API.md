@@ -126,6 +126,7 @@ GraphQL application errors are returned with **HTTP `200`** and a standard Graph
 ### `Card` & `LegalityEntry`
 - **`cardId` vs `scryfallId`:** `cardId` is Reliquary Tower's internal numeric ID used across decks and inventory. `scryfallId` is the Scryfall printing UUID (nullable for legacy seed rows without a UUID).
 - **Reskins & collector numbers:** `flavorName` holds Scryfall's alternate printed flavor name for Secret Lair / Universes Beyond / Box Topper reskins (e.g. `"Mister Sinister, Hubris Unbound"` for *Endrek Sahr, Master Breeder*, or `"Osgiliath, Fallen Capital"` for *Kor Haven*), and `collectorNumber` holds the set collector number (e.g. `"1744"`, `"369"`). Both are nullable.
+- **Mana costs:** `manaCost` holds Scryfall's brace-delimited mana cost string (e.g. `"{2}{U}{U}"`, `"{3}{G}{W}{U}{B}"`, or `"{1}{R} // {1}{U}"` for split/MDFC cards), or `null` for lands/costless cards.
 - **Comma-separated string fields:** `cardColors` (e.g. `"W,U"`), `cardColorIdentity` (e.g. `"B,G"`), and `cardKeywords` (e.g. `"Flying,Vigilance"`) are stored as comma-separated strings, or `null` when empty/colorless. Split on `,` on the frontend if needed.
 - **Multi-face cards:** `cardName` and `cardType` join faces with ` // ` (e.g. `Delver of Secrets // Insectile Aberration`); `cardText` joins face oracle text with `\n//\n`.
 - **`legalities`:** Always a non-null list (`[LegalityEntry!]!`) of `{ format, status }` pairs (e.g. `{ format: "standard", status: "legal" }`, `{ format: "commander", status: "banned" }`).
