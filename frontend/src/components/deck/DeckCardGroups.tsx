@@ -122,23 +122,6 @@ function CardRow({
               Off-ID
             </span>
           )}
-          {ownership && (
-            <span
-              title={`Owned (any printing): ${ownership.ownedAnyPrinting} · Exact printing: ${ownership.ownedExactPrinting}`}
-              aria-label={
-                ownership.missing === 0
-                  ? `${entry.card.cardName} owned`
-                  : `${entry.card.cardName} missing ${ownership.missing}`
-              }
-              className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                ownership.missing === 0
-                  ? "bg-cyber-cyan/15 text-cyber-cyan"
-                  : "bg-cyber-yellow/15 text-cyber-yellow"
-              }`}
-            >
-              {ownership.missing === 0 ? "✓" : `-${ownership.missing}`}
-            </span>
-          )}
           <ManaCost manaCost={entry.card.manaCost} size="sm" />
         </div>
       </div>
@@ -201,12 +184,65 @@ function CardRow({
               </select>
             </div>
 
-            <Link
-              href={`/cards/${entry.card.cardId}`}
-              className="font-mono text-[11px] text-cyber-cyan hover:underline"
-            >
-              View card &rarr;
-            </Link>
+            <div className="flex items-center gap-2.5">
+              {ownership && (
+                <span
+                  tabIndex={0}
+                  title={`${ownership.ownedAnyPrinting} / ${ownership.needed}`}
+                  aria-label={
+                    ownership.missing === 0
+                      ? `Owned (${ownership.ownedAnyPrinting} / ${ownership.needed})`
+                      : `Not owned (${ownership.ownedAnyPrinting} / ${ownership.needed})`
+                  }
+                  className="group relative inline-flex h-6 w-6 items-center justify-center rounded border border-cyber-indigo/70 bg-surface focus:outline-none focus:ring-1 focus:ring-cyber-cyan/60"
+                >
+                  {ownership.missing === 0 ? (
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      className="text-emerald-400"
+                    >
+                      <path d="M20 6L9 17l-5-5" />
+                    </svg>
+                  ) : (
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      className="text-red-400"
+                    >
+                      <path d="M18 6L6 18M6 6l12 12" />
+                    </svg>
+                  )}
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded border border-cyber-indigo bg-void px-2 py-0.5 font-mono text-[10px] font-medium text-ink opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                  >
+                    {ownership.ownedAnyPrinting} / {ownership.needed}
+                  </span>
+                </span>
+              )}
+
+              <Link
+                href={`/cards/${entry.card.cardId}`}
+                className="font-mono text-[11px] text-cyber-cyan hover:underline"
+              >
+                View card &rarr;
+              </Link>
+            </div>
           </div>
         </div>
       )}

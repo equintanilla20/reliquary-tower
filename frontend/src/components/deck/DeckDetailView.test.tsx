@@ -284,6 +284,15 @@ describe("DeckDetailView", () => {
                 ownedExactPrinting: 1,
                 missing: 0,
               },
+              {
+                cardId: "4",
+                cardName: "Plains",
+                zone: "MAINBOARD",
+                needed: 35,
+                ownedAnyPrinting: 20,
+                ownedExactPrinting: 20,
+                missing: 15,
+              },
             ],
           },
         };
@@ -319,25 +328,31 @@ describe("DeckDetailView", () => {
       screen.queryByRole("button", { name: "Remove" })
     ).not.toBeInTheDocument();
 
-    // Card row options are hidden until owner clicks the card name
+    // Card row options and ownership indicator are hidden until owner clicks the card name
     expect(
       screen.queryByRole("button", { name: "Add one Sol Ring" })
     ).not.toBeInTheDocument();
+    expect(screen.queryByText("-15")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sol Ring" }));
     // Commander singleton rule disables "+" for normal mainboard cards at 1 copy
     expect(
       screen.getByRole("button", { name: "Add one Sol Ring" })
     ).toBeDisabled();
+    // Owned indicator (green check) with "1 / 1" tooltip appears inside expanded row
+    expect(screen.getByLabelText("Owned (1 / 1)")).toBeInTheDocument();
+    expect(screen.getByRole("tooltip")).toHaveTextContent("1 / 1");
     expect(screen.getByRole("link", { name: /view card/i })).toHaveAttribute(
       "href",
       "/cards/3"
     );
 
-    // Basic lands still allow incrementing copies in Commander
+    // Basic lands still allow incrementing copies in Commander and show Not owned (20 / 35)
     await user.click(screen.getByRole("button", { name: "Plains" }));
     expect(
       screen.getByRole("button", { name: "Add one Plains" })
     ).toBeEnabled();
+    expect(screen.getByLabelText("Not owned (20 / 35)")).toBeInTheDocument();
+    expect(screen.getByRole("tooltip")).toHaveTextContent("20 / 35");
 
     // Open settings and toggle PRIVATE
     await user.click(screen.getByRole("button", { name: "Settings" }));
