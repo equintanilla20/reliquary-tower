@@ -6,6 +6,8 @@ import unittest
 from scripts.sync_scryfall import (
     CARD_COLUMNS,
     SCRYFALL_HEADERS,
+    _ProgressReporter,
+    format_progress_bar,
     iter_cards_from_binary_stream,
     iter_parsed_cards,
     parse_card,
@@ -253,6 +255,24 @@ class SyncScryfallTests(unittest.TestCase):
         self.assertEqual(to_dict(parse_card(split_card))["mana_cost"], "{1}{R} // {1}{U}")
         self.assertEqual(to_dict(parse_card(mdfc_card))["mana_cost"], "{1}{B} // {5}{B}{R}")
         self.assertIsNone(to_dict(parse_card(basic_land))["mana_cost"])
+
+    def test_progress_bar_formatting_and_stream_tracking(self):
+        bar = format_progress_bar("Downloading", 5 * 1024 * 1024, 10 * 1024 * 1024, 2.0, unit="bytes", width=10)
+        self.assertIn("[█████░░░░░]", bar)
+        self.assertIn("50.0%", bar)
+        self.assertIn("5.0 MB / 10.0 MB", bar)
+
+        indeterminate = format_progress_bar("Staging", 15000, None, 3.0, unit="cards")
+        self.assertIn("15,000 cards", indeterminate)
+        self.assertIn("5,000/s", indeterminate)
+
+        payload = b'[{"name": "Plains"}, {"name": "Island"}]'
+        stderr_buf = io.StringIO()
+        reporter = _ProgressReporter("Reading", len(payload), stream=stderr_buf, min_interval=0.0)
+        cards = list(iter_cards_from_binary_stream(io.BytesIO(payload), progress=reporter))
+        self.assertEqual([c["name"] for c in cards], ["Plains", "Island"])
+        self.assertEqual(reporter.current, len(payload))
+        self.assertIn("100.0%", stderr_buf.getvalue())
 
 
 if __name__ == "__main__":
