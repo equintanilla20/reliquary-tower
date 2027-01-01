@@ -37,6 +37,16 @@ enum DeckZone {
 }
 
 """
+Strategy for adding cards from a deck into the authenticated user's physical inventory.
+"""
+enum DeckToInventoryMode {
+    """Adds only the copies currently missing from the user's inventory (prevents double-counting staples)."""
+    MISSING_ONLY
+    """Adds every playable copy from the deck on top of the user's existing inventory."""
+    ALL_CARDS
+}
+
+"""
 Machine-readable rule violation categories returned by `validateDeck`.
 """
 enum ViolationCode {
@@ -362,6 +372,16 @@ type UserInventory {
     card: Card!
 }
 
+"""
+Summary returned by bulk inventory mutations such as `addDeckCardsToInventory`.
+"""
+type BulkInventoryResult {
+    """Total number of card copies added to the user's inventory."""
+    addedCopies: Int!
+    """Number of distinct inventory entries created or incremented."""
+    updatedEntries: Int!
+}
+
 # INPUTS
 
 """
@@ -619,6 +639,13 @@ type Mutation {
     `quantity` is omitted/null or drops to <= 0. Returns true if an entry existed, false otherwise.
     """
     removeCardFromInventory(cardId: ID!, quantity: Int, isFoil: Boolean = false): Boolean!
+    """
+    [Authenticated] Adds playable cards (COMMANDER, MAINBOARD, SIDEBOARD — excluding MAYBEBOARD) from any readable deck
+    into the authenticated user's non-foil inventory in a single transaction. Defaults to `MISSING_ONLY` so already-owned
+    staples are not double-counted; pass `ALL_CARDS` to add every playable copy on top of existing inventory.
+    Throws NOT_FOUND if the deck does not exist or is PRIVATE to another user.
+    """
+    addDeckCardsToInventory(deckId: ID!, mode: DeckToInventoryMode = MISSING_ONLY): BulkInventoryResult!
 }
 
 # SCHEMA

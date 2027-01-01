@@ -311,6 +311,18 @@ export const IMPORT_DECK_LIST_MUTATION = /* GraphQL */ `
   }
 `;
 
+export const ADD_DECK_CARDS_TO_INVENTORY_MUTATION = /* GraphQL */ `
+  mutation AddDeckCardsToInventory(
+    $deckId: ID!
+    $mode: DeckToInventoryMode
+  ) {
+    addDeckCardsToInventory(deckId: $deckId, mode: $mode) {
+      addedCopies
+      updatedEntries
+    }
+  }
+`;
+
 export type QuickSearchCard = Pick<
   Card,
   | "cardId"

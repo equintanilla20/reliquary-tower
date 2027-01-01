@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState, type FormEvent } from "react";
 import type {
+  BulkInventoryResult,
   Deck,
   DeckCard,
   DeckFormat,
@@ -426,6 +427,7 @@ interface ImportExportModalProps {
   isOwner: boolean;
   onClose: () => void;
   onImport: (text: string, replaceExisting: boolean) => Promise<DeckImportResult>;
+  onAddMissingToCollection?: () => Promise<BulkInventoryResult>;
 }
 
 export function ImportExportModal({
@@ -434,6 +436,7 @@ export function ImportExportModal({
   isOwner,
   onClose,
   onImport,
+  onAddMissingToCollection,
 }: ImportExportModalProps) {
   const [tab, setTab] = useState<"import" | "export">(initialTab ?? "export");
   const [exportText, setExportText] = useState("");
@@ -441,10 +444,14 @@ export function ImportExportModal({
   const [copied, setCopied] = useState(false);
   const [importText, setImportText] = useState("");
   const [replaceExisting, setReplaceExisting] = useState(false);
+  const [alsoAddToCollection, setAlsoAddToCollection] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<DeckImportResult | null>(
     null
   );
+  const [collectionAddedCopies, setCollectionAddedCopies] = useState<
+    number | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -452,6 +459,8 @@ export function ImportExportModal({
       setTab(initialTab);
       setError(null);
       setImportResult(null);
+      setCollectionAddedCopies(null);
+      setAlsoAddToCollection(false);
       setCopied(false);
     }
   }, [initialTab]);
@@ -507,9 +516,14 @@ export function ImportExportModal({
     setImporting(true);
     setError(null);
     setImportResult(null);
+    setCollectionAddedCopies(null);
     try {
       const result = await onImport(importText, replaceExisting);
       setImportResult(result);
+      if (alsoAddToCollection && onAddMissingToCollection) {
+        const added = await onAddMissingToCollection();
+        setCollectionAddedCopies(added.addedCopies);
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Import failed.");
     } finally {
@@ -613,21 +627,42 @@ export function ImportExportModal({
                 className="w-full rounded-lg border border-cyber-indigo bg-void/90 p-3 font-mono text-xs text-ink placeholder:text-ink-muted/45 focus:border-cyber-cyan focus:outline-none"
               />
 
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-muted">
-                <input
-                  type="checkbox"
-                  checked={replaceExisting}
-                  onChange={(e) => setReplaceExisting(e.target.checked)}
-                  className="accent-cyber-orange"
-                />
-                <span>Replace existing cards in this deck</span>
-              </label>
+              <div className="space-y-2">
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-muted">
+                  <input
+                    type="checkbox"
+                    checked={replaceExisting}
+                    onChange={(e) => setReplaceExisting(e.target.checked)}
+                    className="accent-cyber-orange"
+                  />
+                  <span>Replace existing cards in this deck</span>
+                </label>
+
+                {onAddMissingToCollection && (
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-muted">
+                    <input
+                      type="checkbox"
+                      checked={alsoAddToCollection}
+                      onChange={(e) => setAlsoAddToCollection(e.target.checked)}
+                      className="accent-cyber-cyan"
+                    />
+                    <span>Also add missing cards to my collection</span>
+                  </label>
+                )}
+              </div>
 
               {importResult && (
                 <div className="rounded-lg border border-cyber-cyan/50 bg-cyber-cyan/10 p-3 text-xs text-ink">
                   <p className="font-semibold text-cyber-cyan">
                     Imported {importResult.importedCount} cards.
                   </p>
+                  {collectionAddedCopies !== null && (
+                    <p className="mt-1 font-mono text-[11px] text-emerald-400">
+                      {collectionAddedCopies === 0
+                        ? "All imported cards were already in your collection."
+                        : `Added ${collectionAddedCopies} missing ${collectionAddedCopies === 1 ? "card" : "cards"} to your collection.`}
+                    </p>
+                  )}
                   {importResult.unmatchedLines.length > 0 && (
                     <div className="mt-2">
                       <p className="font-mono text-[11px] text-cyber-yellow">

@@ -7,8 +7,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.eqdev.server.dto.response.BulkInventoryResultResponse;
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.UserInventoryResponse;
+import org.eqdev.server.model.DeckToInventoryMode;
 import org.eqdev.server.security.JwtService;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.UserInventoryService;
@@ -89,6 +91,21 @@ public class UserInventoryGraphQLController {
         log.debug("GraphQL Mutation received: removeCardFromInventory for user ID: {}, card ID: {}, quantity: {}, isFoil: {}",
             userId, cardId, quantity, foil);
         return userInventoryService.removeCardFromInventory(userId, cardId, quantity, foil);
+    }
+
+    @MutationMapping
+    @PreAuthorize("isAuthenticated()")
+    public BulkInventoryResultResponse addDeckCardsToInventory(
+        @Argument Long deckId,
+        @Argument DeckToInventoryMode mode,
+        @AuthenticationPrincipal Jwt jwt
+    ) {
+        Long userId = JwtService.extractUserId(jwt);
+        boolean isAdmin = JwtService.isAdmin(jwt);
+        DeckToInventoryMode effectiveMode = mode != null ? mode : DeckToInventoryMode.MISSING_ONLY;
+        log.debug("GraphQL Mutation received: addDeckCardsToInventory for user ID: {}, deck ID: {}, mode: {}",
+            userId, deckId, effectiveMode);
+        return userInventoryService.addDeckCardsToInventory(userId, deckId, effectiveMode, isAdmin);
     }
 
     @BatchMapping(typeName = "UserInventory", field = "card")

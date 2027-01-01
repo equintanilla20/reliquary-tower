@@ -7,11 +7,16 @@ import static org.mockito.Mockito.*;
 import java.util.List;
 import java.util.Optional;
 
+import org.eqdev.server.dto.response.BulkInventoryResultResponse;
+import org.eqdev.server.dto.response.DeckCardOwnershipResponse;
+import org.eqdev.server.dto.response.DeckOwnershipSummaryResponse;
 import org.eqdev.server.dto.response.UserInventoryResponse;
 import org.eqdev.server.exception.CardNotFoundException;
 import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.model.Card;
+import org.eqdev.server.model.DeckToInventoryMode;
+import org.eqdev.server.model.DeckZone;
 import org.eqdev.server.model.UserInventory;
 import org.eqdev.server.model.UserInventoryId;
 import org.eqdev.server.repository.AppUserRepository;
@@ -35,6 +40,9 @@ class UserInventoryServiceTest {
 
     @Mock
     private UserInventoryRepository inventoryRepository;
+
+    @Mock
+    private DeckAnalyticsService deckAnalyticsService;
 
     @InjectMocks
     private UserInventoryService inventoryService;
@@ -215,5 +223,80 @@ class UserInventoryServiceTest {
         assertThrows(CardNotFoundException.class, () -> {
             inventoryService.updateInventoryQuantity(1L, 999L, 2, false);
         });
+    }
+
+    @Test
+    void addDeckCardsToInventory_MissingOnly_ShouldAddOnlyMissingCopies() {
+        Card plains = new Card();
+        plains.setCardId(101L);
+        plains.setCardName("Plains");
+
+        DeckOwnershipSummaryResponse ownership = new DeckOwnershipSummaryResponse(
+            11, 6, 5, 54.55,
+            List.of(
+                new DeckCardOwnershipResponse(100L, "Black Lotus", DeckZone.MAINBOARD, 1, 1, 1, 0),
+                new DeckCardOwnershipResponse(101L, "Plains", DeckZone.MAINBOARD, 10, 5, 5, 5)
+            )
+        );
+        UserInventory existingPlains = new UserInventory(testUser, plains, 5, false);
+
+        when(deckAnalyticsService.getDeckOwnership(42L, 1L, false)).thenReturn(ownership);
+        when(cardRepository.findAllById(any())).thenReturn(List.of(plains));
+        when(inventoryRepository.findAllById(any())).thenReturn(List.of(existingPlains));
+
+        BulkInventoryResultResponse result = inventoryService.addDeckCardsToInventory(
+            1L, 42L, DeckToInventoryMode.MISSING_ONLY, false
+        );
+
+        assertEquals(5, result.addedCopies());
+        assertEquals(1, result.updatedEntries());
+        assertEquals(10, existingPlains.getQuantity());
+        verify(inventoryRepository).saveAll(any());
+    }
+
+    @Test
+    void addDeckCardsToInventory_AllCards_ShouldAddEveryPlayableCopy() {
+        Card plains = new Card();
+        plains.setCardId(101L);
+        plains.setCardName("Plains");
+
+        DeckOwnershipSummaryResponse ownership = new DeckOwnershipSummaryResponse(
+            11, 6, 5, 54.55,
+            List.of(
+                new DeckCardOwnershipResponse(100L, "Black Lotus", DeckZone.MAINBOARD, 1, 1, 1, 0),
+                new DeckCardOwnershipResponse(101L, "Plains", DeckZone.MAINBOARD, 10, 5, 5, 5)
+            )
+        );
+        UserInventory existingLotus = new UserInventory(testUser, testCard, 1, false);
+
+        when(deckAnalyticsService.getDeckOwnership(42L, 1L, false)).thenReturn(ownership);
+        when(cardRepository.findAllById(any())).thenReturn(List.of(testCard, plains));
+        when(inventoryRepository.findAllById(any())).thenReturn(List.of(existingLotus));
+
+        BulkInventoryResultResponse result = inventoryService.addDeckCardsToInventory(
+            1L, 42L, DeckToInventoryMode.ALL_CARDS, false
+        );
+
+        assertEquals(11, result.addedCopies());
+        assertEquals(2, result.updatedEntries());
+        assertEquals(2, existingLotus.getQuantity());
+        verify(inventoryRepository).saveAll(any());
+    }
+
+    @Test
+    void addDeckCardsToInventory_AlreadyFullyOwnedInMissingOnlyMode_ShouldNoOp() {
+        DeckOwnershipSummaryResponse ownership = new DeckOwnershipSummaryResponse(
+            1, 1, 0, 100.0,
+            List.of(new DeckCardOwnershipResponse(100L, "Black Lotus", DeckZone.MAINBOARD, 1, 1, 1, 0))
+        );
+        when(deckAnalyticsService.getDeckOwnership(42L, 1L, false)).thenReturn(ownership);
+
+        BulkInventoryResultResponse result = inventoryService.addDeckCardsToInventory(
+            1L, 42L, DeckToInventoryMode.MISSING_ONLY, false
+        );
+
+        assertEquals(0, result.addedCopies());
+        assertEquals(0, result.updatedEntries());
+        verify(inventoryRepository, never()).saveAll(any());
     }
 }

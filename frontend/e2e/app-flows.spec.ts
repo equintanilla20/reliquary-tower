@@ -209,6 +209,16 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await ownerPage.getByRole("button", { name: "Add 5 Plains" }).click();
     await expect(ownerPage.getByRole("heading", { name: "Lands" })).toBeVisible();
 
+    // Add missing deck cards to personal collection straight from sidebar Ownership panel
+    await ownerPage.getByRole("button", { name: "+ Add to collection" }).click();
+    await ownerPage
+      .getByRole("button", { name: /missing only \(\+7\)/i })
+      .click();
+    await expect(
+      ownerPage.getByText("Added 7 cards to your collection.")
+    ).toBeVisible();
+    await expect(ownerPage.getByText("100%")).toBeVisible();
+
     // Click card name to expand inline owner actions; "+" is disabled for Commander singleton Sol Ring
     await ownerPage.getByRole("button", { name: "Sol Ring" }).click();
     await expect(

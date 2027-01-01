@@ -4,12 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import type {
+  BulkInventoryResult,
   DeckCard,
   DeckOwnershipSummary,
   DeckStats,
+  DeckToInventoryMode,
   DeckValidationResult,
 } from "@/lib/api-types";
 import { formatDeckFormatLabel } from "@/lib/deck-helpers";
+import { ApiError } from "@/lib/graphql-client";
 import { ManaCost } from "@/components/ManaCost";
 
 interface DeckAnalyticsSidebarProps {
@@ -18,6 +21,9 @@ interface DeckAnalyticsSidebarProps {
   stats: DeckStats | null;
   ownership: DeckOwnershipSummary | null;
   notes: string | null;
+  onAddDeckToCollection?: (
+    mode: DeckToInventoryMode
+  ) => Promise<BulkInventoryResult>;
 }
 
 const COLOR_BAR_STYLES: Record<string, string> = {
@@ -35,8 +41,42 @@ export function DeckAnalyticsSidebar({
   stats,
   ownership,
   notes,
+  onAddDeckToCollection,
 }: DeckAnalyticsSidebarProps) {
   const [showViolations, setShowViolations] = useState(false);
+  const [confirmingCollectionSync, setConfirmingCollectionSync] =
+    useState(false);
+  const [syncingCollection, setSyncingCollection] = useState(false);
+  const [collectionFeedback, setCollectionFeedback] = useState<string | null>(
+    null
+  );
+  const [collectionError, setCollectionError] = useState<string | null>(null);
+
+  const handleSyncToCollection = async (mode: DeckToInventoryMode) => {
+    if (!onAddDeckToCollection) return;
+    setSyncingCollection(true);
+    setCollectionError(null);
+    setCollectionFeedback(null);
+    try {
+      const result = await onAddDeckToCollection(mode);
+      setConfirmingCollectionSync(false);
+      if (result.addedCopies === 0) {
+        setCollectionFeedback("All playable cards are already in your collection.");
+      } else {
+        setCollectionFeedback(
+          `Added ${result.addedCopies} ${result.addedCopies === 1 ? "card" : "cards"} to your collection.`
+        );
+      }
+    } catch (err) {
+      setCollectionError(
+        err instanceof ApiError
+          ? err.message
+          : "Could not add deck cards to collection."
+      );
+    } finally {
+      setSyncingCollection(false);
+    }
+  };
 
   const previewImg =
     previewCard?.card.imageUriNormal ??
@@ -162,6 +202,87 @@ export function DeckAnalyticsSidebar({
             </span>
             <span>{ownership.totalMissing} missing</span>
           </div>
+
+          {onAddDeckToCollection && ownership.totalNeeded > 0 && (
+            <div className="mt-3 border-t border-cyber-indigo/50 pt-3">
+              {!confirmingCollectionSync ? (
+                <div className="flex items-center justify-between gap-2">
+                  {ownership.totalMissing > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmingCollectionSync(true);
+                        setCollectionFeedback(null);
+                        setCollectionError(null);
+                      }}
+                      className="w-full cursor-pointer rounded-lg border border-cyber-cyan/60 bg-cyber-cyan/10 px-3 py-1.5 font-mono text-[11px] font-medium text-cyber-cyan transition-colors hover:bg-cyber-cyan/20"
+                    >
+                      + Add to collection
+                    </button>
+                  ) : (
+                    <>
+                      <span className="font-mono text-[11px] text-emerald-400">
+                        All cards in collection ✓
+                      </span>
+                      <button
+                        type="button"
+                        disabled={syncingCollection}
+                        onClick={() => handleSyncToCollection("ALL_CARDS")}
+                        className="cursor-pointer font-mono text-[10px] text-ink-muted hover:text-cyber-cyan disabled:opacity-50"
+                      >
+                        {syncingCollection ? "Adding..." : "+ Add all copies"}
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-ink-muted">
+                    Add playable deck cards to your inventory:
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={syncingCollection}
+                      onClick={() => handleSyncToCollection("MISSING_ONLY")}
+                      className="cursor-pointer rounded-md border border-cyber-cyan/70 bg-cyber-cyan/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-cyber-cyan hover:bg-cyber-cyan/25 disabled:opacity-50"
+                    >
+                      {syncingCollection
+                        ? "Adding..."
+                        : `Missing only (+${ownership.totalMissing})`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncingCollection}
+                      onClick={() => handleSyncToCollection("ALL_CARDS")}
+                      className="cursor-pointer rounded-md border border-cyber-indigo bg-void/80 px-2.5 py-1 font-mono text-[11px] text-ink-muted hover:border-cyber-blue hover:text-ink disabled:opacity-50"
+                    >
+                      All copies (+{ownership.totalNeeded})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncingCollection}
+                      onClick={() => setConfirmingCollectionSync(false)}
+                      className="cursor-pointer px-1.5 py-1 font-mono text-[10px] text-ink-muted hover:text-ink"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {collectionFeedback && (
+                <p className="mt-2 font-mono text-[11px] text-cyber-cyan">
+                  {collectionFeedback}
+                </p>
+              )}
+              {collectionError && (
+                <p role="alert" className="mt-2 text-[11px] text-cyber-orange">
+                  {collectionError}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

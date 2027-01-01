@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import type {
+  BulkInventoryResult,
   Deck,
   DeckCard,
   DeckCardOwnership,
@@ -12,6 +13,7 @@ import type {
   DeckImportResult,
   DeckOwnershipSummary,
   DeckStats,
+  DeckToInventoryMode,
   DeckValidationResult,
   DeckVisibility,
   DeckZone,
@@ -25,6 +27,7 @@ import {
 } from "@/lib/deck-helpers";
 import {
   ADD_CARD_TO_DECK_MUTATION,
+  ADD_DECK_CARDS_TO_INVENTORY_MUTATION,
   CHANGE_DECK_CARD_PRINTING_MUTATION,
   DECK_DETAIL_BUNDLE_QUERY,
   DECK_OWNERSHIP_QUERY,
@@ -360,6 +363,16 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
     return data.importDeckList;
   };
 
+  const handleAddDeckToCollection = async (
+    mode: DeckToInventoryMode
+  ): Promise<BulkInventoryResult> => {
+    const data = await graphqlRequest<{
+      addDeckCardsToInventory: BulkInventoryResult;
+    }>(ADD_DECK_CARDS_TO_INVENTORY_MUTATION, { deckId, mode });
+    await loadOwnership();
+    return data.addDeckCardsToInventory;
+  };
+
   if (isLoading) {
     return (
       <div className="space-y-6" aria-label="Loading deck">
@@ -562,6 +575,9 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
             stats={stats}
             ownership={ownership}
             notes={deck.notes}
+            onAddDeckToCollection={
+              isAuthenticated ? handleAddDeckToCollection : undefined
+            }
           />
         </div>
       </div>
@@ -595,6 +611,11 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
         isOwner={isOwner}
         onClose={() => setImportExportTab(null)}
         onImport={handleImportList}
+        onAddMissingToCollection={
+          isAuthenticated
+            ? () => handleAddDeckToCollection("MISSING_ONLY")
+            : undefined
+        }
       />
     </div>
   );

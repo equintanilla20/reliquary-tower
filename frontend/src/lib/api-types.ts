@@ -191,6 +191,13 @@ export interface UserInventory {
   card: Card;
 }
 
+export type DeckToInventoryMode = "MISSING_ONLY" | "ALL_CARDS";
+
+export interface BulkInventoryResult {
+  addedCopies: number;
+  updatedEntries: number;
+}
+
 export interface CardFilter {
   cardName?: string | null;
   cardRarity?: string | null;

@@ -297,6 +297,14 @@ describe("DeckDetailView", () => {
           },
         };
       }
+      if (doc.includes("mutation AddDeckCardsToInventory")) {
+        return {
+          addDeckCardsToInventory: {
+            addedCopies: 2,
+            updatedEntries: 2,
+          },
+        };
+      }
       if (doc.includes("mutation UpdateDeck")) {
         return {
           updateDeck: {
@@ -355,6 +363,18 @@ describe("DeckDetailView", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent("20 / 35");
 
     // Open settings and toggle PRIVATE
+    await user.click(screen.getByRole("button", { name: "+ Add to collection" }));
+    await user.click(screen.getByRole("button", { name: "Missing only (+2)" }));
+    await waitFor(() => {
+      expect(mockGraphqlRequest).toHaveBeenCalledWith(
+        expect.stringContaining("mutation AddDeckCardsToInventory"),
+        { deckId: "42", mode: "MISSING_ONLY" }
+      );
+    });
+    expect(
+      await screen.findByText("Added 2 cards to your collection.")
+    ).toBeInTheDocument();
+
     await user.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByRole("dialog", { name: "Deck settings" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "PRIVATE" }));
