@@ -73,7 +73,7 @@ Authorization: Bearer <token>
 | Access Level | Operations |
 | :--- | :--- |
 | **Public** (no token required) | **Queries:** `allCards`, `searchCards`, `searchCardsByName`, `searchAvatarCards`, `cardByCardId`, `cardPrintings`, `cardsByRarity`, `cardsByType`, `cardsByColor`, `cardsByColorIdentity`, `cardsBySet`, `cardsBySetName`, `searchUsers`, `publicUserByUsername`, `publicDecks`, `publicDecksContainingCard`, `deckById`, `validateDeck`, `deckStats`, `exportDeckList`, `allDecksForUser`<br>**Mutations:** `registerUser`, `login` |
-| **Authenticated** (`ROLE_USER` or `ROLE_ADMIN`) | **Queries:** `me`, `myDecks`, `myInventory`, `deckOwnership`<br>**Mutations:** `updateUserProfile`, `deleteAccount`, `createDeck`, `addCardToInventory`, `updateInventoryQuantity`, `removeCardFromInventory` |
+| **Authenticated** (`ROLE_USER` or `ROLE_ADMIN`) | **Queries:** `me`, `myDecks`, `myInventory`, `deckOwnership`<br>**Mutations:** `updateUserProfile`, `deleteAccount`, `createDeck`, `addCardToInventory`, `updateInventoryQuantity`, `removeCardFromInventory`, `addDeckCardsToInventory` |
 | **Authenticated + Resource Owner** | **Mutations:** `updateDeck`, `deleteDeck`, `addCardToDeck`, `removeCardFromDeck`, `moveCardZone`, `changeDeckCardPrinting`, `importDeckList` |
 | **Admin Only** (`ROLE_ADMIN`) | **Queries:** `allUsers`, `userByUsername`, `userByEmail`, `allDecks` |
 
@@ -278,6 +278,7 @@ All inventory operations require authentication and automatically scope to the a
 | `addCardToInventory(cardId: ID!, quantity: Int!, isFoil: Boolean = false)` | Authenticated | `quantity`: `1..999`<br>`isFoil`: optional (default `false`) | `UserInventory!`. Increments quantity if the `(userId, cardId, isFoil)` entry already exists, otherwise creates it. Fails with `NOT_FOUND` if `cardId` does not exist. |
 | `updateInventoryQuantity(cardId: ID!, quantity: Int!, isFoil: Boolean = false)` | Authenticated | `quantity`: `0..999`<br>`isFoil`: optional (default `false`) | `UserInventory` (nullable). Sets exact quantity (upserting if missing and `quantity > 0`). If **`quantity == 0`**, deletes the entry if present and returns **`null`**. Fails with `NOT_FOUND` if creating a new entry for an unknown `cardId`. |
 | `removeCardFromInventory(cardId: ID!, quantity: Int, isFoil: Boolean = false)` | Authenticated | `quantity`: optional, `1..999` when provided<br>`isFoil`: optional (default `false`) | `Boolean!`. If `quantity` is omitted/null or subtracting `quantity` yields `<= 0`, deletes the entry; otherwise decrements it. Returns `true` if a matching entry existed, or `false` if nothing was found. |
+| `addDeckCardsToInventory(deckId: ID!, mode: DeckToInventoryMode = MISSING_ONLY)` | Authenticated | `deckId`: numeric ID<br>`mode`: `MISSING_ONLY` (default) or `ALL_CARDS` | `BulkInventoryResult!`. Adds playable cards (`COMMANDER`, `MAINBOARD`, `SIDEBOARD`, excluding `MAYBEBOARD`) from any readable deck into the user's non-foil inventory in one transaction. `MISSING_ONLY` adds only copies needed to reach 100% ownership; `ALL_CARDS` adds every playable copy on top of existing inventory. Fails with `NOT_FOUND` if the deck is missing or `PRIVATE` to another user. |
 
 ---
 

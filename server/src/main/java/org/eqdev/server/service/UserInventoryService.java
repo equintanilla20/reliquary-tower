@@ -1,13 +1,22 @@
 package org.eqdev.server.service;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import org.eqdev.server.dto.response.BulkInventoryResultResponse;
+import org.eqdev.server.dto.response.DeckCardOwnershipResponse;
+import org.eqdev.server.dto.response.DeckOwnershipSummaryResponse;
 import org.eqdev.server.dto.response.UserInventoryResponse;
 import org.eqdev.server.exception.CardNotFoundException;
 import org.eqdev.server.exception.UserNotFoundException;
 import org.eqdev.server.model.AppUser;
 import org.eqdev.server.model.Card;
+import org.eqdev.server.model.DeckToInventoryMode;
 import org.eqdev.server.model.UserInventory;
 import org.eqdev.server.model.UserInventoryId;
 import org.eqdev.server.repository.AppUserRepository;
@@ -16,21 +25,27 @@ import org.eqdev.server.repository.UserInventoryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import lombok.extern.slf4j.Slf4j;
+
 @Service
+@Slf4j
 @Transactional
 public class UserInventoryService {
     private final AppUserRepository userRepository;
     private final CardRepository cardRepository;
     private final UserInventoryRepository inventoryRepository;
+    private final DeckAnalyticsService deckAnalyticsService;
 
     public UserInventoryService(
         AppUserRepository userRepository,
         CardRepository cardRepository,
-        UserInventoryRepository inventoryRepository
+        UserInventoryRepository inventoryRepository,
+        DeckAnalyticsService deckAnalyticsService
     ) {
         this.userRepository = userRepository;
         this.cardRepository = cardRepository;
         this.inventoryRepository = inventoryRepository;
+        this.deckAnalyticsService = deckAnalyticsService;
     }
 
     @Transactional(readOnly = true)
@@ -98,5 +113,70 @@ public class UserInventoryService {
             inventoryRepository.save(existing);
         }
         return true;
+    }
+
+    public BulkInventoryResultResponse addDeckCardsToInventory(
+        Long userId,
+        Long deckId,
+        DeckToInventoryMode mode,
+        boolean isAdmin
+    ) {
+        DeckToInventoryMode effectiveMode = mode != null ? mode : DeckToInventoryMode.MISSING_ONLY;
+        DeckOwnershipSummaryResponse ownership = deckAnalyticsService.getDeckOwnership(deckId, userId, isAdmin);
+
+        Map<Long, Integer> copiesByCardId = new LinkedHashMap<>();
+        for (DeckCardOwnershipResponse row : ownership.cards()) {
+            if (row.cardId() == null) {
+                continue;
+            }
+            int toAdd = effectiveMode == DeckToInventoryMode.ALL_CARDS ? row.needed() : row.missing();
+            if (toAdd > 0) {
+                copiesByCardId.merge(row.cardId(), toAdd, Integer::sum);
+            }
+        }
+
+        if (copiesByCardId.isEmpty()) {
+            return new BulkInventoryResultResponse(0, 0);
+        }
+
+        AppUser user = userRepository.findById(userId)
+            .orElseThrow(() -> new UserNotFoundException("User with ID " + userId + " not found"));
+
+        Map<Long, Card> cardsById = cardRepository.findAllById(copiesByCardId.keySet()).stream()
+            .collect(Collectors.toMap(Card::getCardId, Function.identity(), (a, b) -> a));
+
+        List<UserInventoryId> lookupIds = copiesByCardId.keySet().stream()
+            .map(cardId -> new UserInventoryId(userId, cardId, false))
+            .toList();
+        Map<Long, UserInventory> existingByCardId = inventoryRepository.findAllById(lookupIds).stream()
+            .collect(Collectors.toMap(item -> item.getId().getCardId(), Function.identity(), (a, b) -> a));
+
+        List<UserInventory> toSave = new ArrayList<>(copiesByCardId.size());
+        int addedCopies = 0;
+
+        for (Map.Entry<Long, Integer> entry : copiesByCardId.entrySet()) {
+            Long cardId = entry.getKey();
+            int qtyToAdd = entry.getValue();
+            Card card = cardsById.get(cardId);
+            if (card == null) {
+                throw new CardNotFoundException("Card with ID " + cardId + " not found");
+            }
+
+            UserInventory existing = existingByCardId.get(cardId);
+            if (existing != null) {
+                existing.setQuantity(existing.getQuantity() + qtyToAdd);
+                toSave.add(existing);
+            } else {
+                toSave.add(new UserInventory(user, card, qtyToAdd, false));
+            }
+            addedCopies += qtyToAdd;
+        }
+
+        inventoryRepository.saveAll(toSave);
+        log.info(
+            "Added deck cards to inventory: userId={}, deckId={}, mode={}, addedCopies={}, updatedEntries={}",
+            userId, deckId, effectiveMode, addedCopies, toSave.size()
+        );
+        return new BulkInventoryResultResponse(addedCopies, toSave.size());
     }
 }

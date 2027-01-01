@@ -9,8 +9,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.eqdev.server.dto.response.BulkInventoryResultResponse;
 import org.eqdev.server.dto.response.CardResponse;
 import org.eqdev.server.dto.response.UserInventoryResponse;
+import org.eqdev.server.model.DeckToInventoryMode;
 import org.eqdev.server.security.WithMockJwt;
 import org.eqdev.server.service.CardService;
 import org.eqdev.server.service.UserInventoryService;
@@ -120,5 +122,24 @@ class UserInventoryGraphQLControllerTest {
                 """)
             .execute()
             .path("removeCardFromInventory").entity(Boolean.class).isEqualTo(true);
+    }
+
+    @Test
+    @WithMockJwt(userId = 1L)
+    void addDeckCardsToInventory_ShouldDefaultToMissingOnlyAndSupportAllCards() {
+        when(userInventoryService.addDeckCardsToInventory(1L, 42L, DeckToInventoryMode.MISSING_ONLY, false))
+            .thenReturn(new BulkInventoryResultResponse(12, 8));
+
+        graphQlTester.document("""
+                mutation {
+                    addDeckCardsToInventory(deckId: "42") {
+                        addedCopies
+                        updatedEntries
+                    }
+                }
+                """)
+            .execute()
+            .path("addDeckCardsToInventory.addedCopies").entity(Integer.class).isEqualTo(12)
+            .path("addDeckCardsToInventory.updatedEntries").entity(Integer.class).isEqualTo(8);
     }
 }

@@ -654,23 +654,98 @@ export class MockReliquaryBackend {
         return respondError("Deck not found", "NOT_FOUND");
       }
       const playable = deck.cards.filter((c) => c.zone !== "MAYBEBOARD");
-      const totalNeeded = playable.reduce((s, c) => s + c.quantity, 0);
+      const ownedByName = new Map<string, number>();
+      const ownedByCardId = new Map<string, number>();
+      for (const item of this.inventory) {
+        if (item.userId !== viewer.id) continue;
+        const nameKey = item.card.cardName.toLowerCase();
+        ownedByName.set(nameKey, (ownedByName.get(nameKey) ?? 0) + item.quantity);
+        ownedByCardId.set(
+          item.cardId,
+          (ownedByCardId.get(item.cardId) ?? 0) + item.quantity
+        );
+      }
+
+      const remainingByName = new Map(ownedByName);
+      let totalNeeded = 0;
+      let totalOwned = 0;
+      const cards = playable.map((c) => {
+        const nameKey = c.card.cardName.toLowerCase();
+        const remaining = remainingByName.get(nameKey) ?? 0;
+        const allocated = Math.min(c.quantity, remaining);
+        remainingByName.set(nameKey, remaining - allocated);
+        const missing = c.quantity - allocated;
+        totalNeeded += c.quantity;
+        totalOwned += allocated;
+        return {
+          cardId: c.cardId,
+          cardName: c.card.cardName,
+          zone: c.zone,
+          needed: c.quantity,
+          ownedAnyPrinting: ownedByName.get(nameKey) ?? 0,
+          ownedExactPrinting: ownedByCardId.get(c.cardId) ?? 0,
+          missing,
+        };
+      });
+      const totalMissing = totalNeeded - totalOwned;
+      const completionPercent =
+        totalNeeded === 0 ? 100 : Number(((totalOwned / totalNeeded) * 100).toFixed(2));
       return respond({
         deckOwnership: {
           totalNeeded,
-          totalOwned: 0,
-          totalMissing: totalNeeded,
-          completionPercent: totalNeeded === 0 ? 100 : 0,
-          cards: playable.map((c) => ({
-            cardId: c.cardId,
-            cardName: c.card.cardName,
-            zone: c.zone,
-            needed: c.quantity,
-            ownedAnyPrinting: 0,
-            ownedExactPrinting: 0,
-            missing: c.quantity,
-          })),
+          totalOwned,
+          totalMissing,
+          completionPercent,
+          cards,
         },
+      });
+    }
+
+    if (query.includes("mutation AddDeckCardsToInventory")) {
+      if (!viewer) return respondError("Authentication required", "UNAUTHORIZED");
+      const deck = this.decks.find((d) => d.deckId === String(vars.deckId));
+      if (!deck || !this.canViewDeck(deck, viewer)) {
+        return respondError("Deck not found", "NOT_FOUND");
+      }
+      const mode = String(vars.mode ?? "MISSING_ONLY");
+      const playable = deck.cards.filter((c) => c.zone !== "MAYBEBOARD");
+      let addedCopies = 0;
+      let updatedEntries = 0;
+      for (const entry of playable) {
+        const existingRow = this.inventory.find(
+          (i) =>
+            i.userId === viewer.id &&
+            i.cardId === entry.cardId &&
+            !i.isFoil
+        );
+        const ownedAny = this.inventory
+          .filter(
+            (i) =>
+              i.userId === viewer.id &&
+              i.card.cardName.toLowerCase() === entry.card.cardName.toLowerCase()
+          )
+          .reduce((s, i) => s + i.quantity, 0);
+        const qtyToAdd =
+          mode === "ALL_CARDS"
+            ? entry.quantity
+            : Math.max(0, entry.quantity - ownedAny);
+        if (qtyToAdd <= 0) continue;
+        if (existingRow) {
+          existingRow.quantity += qtyToAdd;
+        } else {
+          this.inventory.push({
+            userId: viewer.id,
+            cardId: entry.cardId,
+            quantity: qtyToAdd,
+            isFoil: false,
+            card: entry.card,
+          });
+        }
+        addedCopies += qtyToAdd;
+        updatedEntries += 1;
+      }
+      return respond({
+        addDeckCardsToInventory: { addedCopies, updatedEntries },
       });
     }
 

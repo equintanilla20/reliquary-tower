@@ -330,7 +330,7 @@ export function CollectionCardsTab({
           </p>
           <p className="mt-2 text-sm text-ink-muted">
             {inventory.length === 0
-              ? "Search for any card above to start tracking your physical collection."
+              ? "Search for any card above, or open any deck and click + Add to collection in the sidebar to add an entire deck at once."
               : "Try adjusting your search or foil filter."}
           </p>
         </div>
