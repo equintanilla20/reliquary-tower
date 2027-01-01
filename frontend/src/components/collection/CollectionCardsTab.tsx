@@ -11,6 +11,69 @@ import {
 import { ApiError, graphqlRequest } from "@/lib/graphql-client";
 
 type FoilFilter = "ALL" | "FOIL" | "NON_FOIL";
+type CollectionViewMode = "grid" | "list";
+
+const GRID_PAGE_SIZE_OPTIONS = [20, 40, 60, 100] as const;
+const LIST_PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
+const DEFAULT_GRID_PAGE_SIZE = 20;
+const DEFAULT_LIST_PAGE_SIZE = 25;
+
+const VIEW_MODE_STORAGE_KEY = "reliquary_collection_view_mode";
+const GRID_PAGE_SIZE_STORAGE_KEY = "reliquary_collection_grid_page_size";
+const LIST_PAGE_SIZE_STORAGE_KEY = "reliquary_collection_list_page_size";
+
+function readStoredViewMode(): CollectionViewMode {
+  if (typeof window === "undefined") return "grid";
+  try {
+    const raw = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+    return raw === "list" ? "list" : "grid";
+  } catch {
+    return "grid";
+  }
+}
+
+function readStoredPageSize(
+  key: string,
+  allowed: readonly number[],
+  fallback: number
+): number {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const parsed = Number(window.localStorage.getItem(key));
+    return allowed.includes(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function persistPreference(key: string, value: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
+
+function getVisiblePageTokens(
+  currentPage: number,
+  totalPages: number
+): Array<number | "ellipsis"> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+  const tokens: Array<number | "ellipsis"> = [1];
+  const windowStart = Math.max(2, currentPage - 1);
+  const windowEnd = Math.min(totalPages - 1, currentPage + 1);
+
+  if (windowStart > 2) tokens.push("ellipsis");
+  for (let p = windowStart; p <= windowEnd; p += 1) {
+    tokens.push(p);
+  }
+  if (windowEnd < totalPages - 1) tokens.push("ellipsis");
+  tokens.push(totalPages);
+  return tokens;
+}
 
 interface CollectionCardsTabProps {
   inventory: UserInventory[];
@@ -41,11 +104,30 @@ export function CollectionCardsTab({
   const [addingId, setAddingId] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
 
-  // Owned list filter state
+  // Owned list filter, view mode, and pagination state
   const [ownedFilter, setOwnedFilter] = useState("");
   const [foilFilter, setFoilFilter] = useState<FoilFilter>("ALL");
+  const [viewMode, setViewMode] = useState<CollectionViewMode>(() =>
+    readStoredViewMode()
+  );
+  const [gridPageSize, setGridPageSize] = useState<number>(() =>
+    readStoredPageSize(
+      GRID_PAGE_SIZE_STORAGE_KEY,
+      GRID_PAGE_SIZE_OPTIONS,
+      DEFAULT_GRID_PAGE_SIZE
+    )
+  );
+  const [listPageSize, setListPageSize] = useState<number>(() =>
+    readStoredPageSize(
+      LIST_PAGE_SIZE_STORAGE_KEY,
+      LIST_PAGE_SIZE_OPTIONS,
+      DEFAULT_LIST_PAGE_SIZE
+    )
+  );
+  const [currentPage, setCurrentPage] = useState(1);
 
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const seqRef = useRef(0);
 
   const trimmedSearch = searchQuery.trim();
@@ -152,6 +234,53 @@ export function CollectionCardsTab({
     () => inventory.reduce((sum, item) => sum + item.quantity, 0),
     [inventory]
   );
+
+  const pageSize = viewMode === "grid" ? gridPageSize : listPageSize;
+  const pageSizeOptions =
+    viewMode === "grid" ? GRID_PAGE_SIZE_OPTIONS : LIST_PAGE_SIZE_OPTIONS;
+  const totalPages = Math.max(1, Math.ceil(filteredInventory.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const paginatedInventory = useMemo(
+    () => filteredInventory.slice(startIndex, startIndex + pageSize),
+    [filteredInventory, startIndex, pageSize]
+  );
+  const showingFrom = filteredInventory.length === 0 ? 0 : startIndex + 1;
+  const showingTo = Math.min(
+    startIndex + paginatedInventory.length,
+    filteredInventory.length
+  );
+  const visiblePageTokens = useMemo(
+    () => getVisiblePageTokens(safePage, totalPages),
+    [safePage, totalPages]
+  );
+
+  const handleViewModeChange = (nextMode: CollectionViewMode) => {
+    if (nextMode === viewMode) return;
+    setViewMode(nextMode);
+    setCurrentPage(1);
+    persistPreference(VIEW_MODE_STORAGE_KEY, nextMode);
+  };
+
+  const handlePageSizeChange = (nextSize: number) => {
+    setCurrentPage(1);
+    if (viewMode === "grid") {
+      setGridPageSize(nextSize);
+      persistPreference(GRID_PAGE_SIZE_STORAGE_KEY, String(nextSize));
+    } else {
+      setListPageSize(nextSize);
+      persistPreference(LIST_PAGE_SIZE_STORAGE_KEY, String(nextSize));
+    }
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    setCurrentPage(clamped);
+    toolbarRef.current?.scrollIntoView?.({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  };
 
   return (
     <div className="space-y-5">
@@ -280,49 +409,145 @@ export function CollectionCardsTab({
         )}
       </div>
 
-      {/* Filter bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          <input
-            type="search"
-            aria-label="Filter owned cards"
-            value={ownedFilter}
-            onChange={(e) => setOwnedFilter(e.target.value)}
-            placeholder="Filter your cards by name or set..."
-            className="w-full max-w-xs rounded-lg border border-cyber-indigo bg-surface/80 px-3 py-1.5 text-xs text-ink placeholder:text-ink-muted/60 focus:border-cyber-cyan focus:outline-none"
-          />
-          <div className="flex items-center gap-1">
-            {(
-              [
-                { value: "ALL", label: "All" },
-                { value: "NON_FOIL", label: "Non-foil" },
-                { value: "FOIL", label: "Foil" },
-              ] as const
-            ).map((opt) => (
+      {/* Filter, view switcher, and page size toolbar */}
+      <div ref={toolbarRef} className="space-y-2.5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <input
+              type="search"
+              aria-label="Filter owned cards"
+              value={ownedFilter}
+              onChange={(e) => {
+                setOwnedFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Filter your cards by name or set..."
+              className="w-full max-w-xs rounded-lg border border-cyber-indigo bg-surface/80 px-3 py-1.5 text-xs text-ink placeholder:text-ink-muted/60 focus:border-cyber-cyan focus:outline-none"
+            />
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { value: "ALL", label: "All" },
+                  { value: "NON_FOIL", label: "Non-foil" },
+                  { value: "FOIL", label: "Foil" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={foilFilter === opt.value}
+                  onClick={() => {
+                    setFoilFilter(opt.value);
+                    setCurrentPage(1);
+                  }}
+                  className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-[11px] transition-all ${
+                    foilFilter === opt.value
+                      ? "border-cyber-cyan/70 bg-cyber-cyan/15 text-cyber-cyan"
+                      : "border-cyber-indigo/80 bg-surface/70 text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Collection view mode"
+              className="inline-flex rounded-lg border border-cyber-indigo/80 bg-surface/70 p-0.5"
+            >
               <button
-                key={opt.value}
                 type="button"
-                aria-pressed={foilFilter === opt.value}
-                onClick={() => setFoilFilter(opt.value)}
-                className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-[11px] transition-all ${
-                  foilFilter === opt.value
-                    ? "border-cyber-cyan/70 bg-cyber-cyan/15 text-cyber-cyan"
-                    : "border-cyber-indigo/80 bg-surface/70 text-ink-muted hover:text-ink"
+                aria-pressed={viewMode === "grid"}
+                onClick={() => handleViewModeChange("grid")}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] transition-all ${
+                  viewMode === "grid"
+                    ? "bg-cyber-cyan/15 text-cyber-cyan shadow-xs"
+                    : "text-ink-muted hover:text-ink"
                 }`}
               >
-                {opt.label}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  className="h-3.5 w-3.5"
+                >
+                  <rect x="1.5" y="1.5" width="5" height="5" rx="1" />
+                  <rect x="9.5" y="1.5" width="5" height="5" rx="1" />
+                  <rect x="1.5" y="9.5" width="5" height="5" rx="1" />
+                  <rect x="9.5" y="9.5" width="5" height="5" rx="1" />
+                </svg>
+                Grid
               </button>
-            ))}
+              <button
+                type="button"
+                aria-pressed={viewMode === "list"}
+                onClick={() => handleViewModeChange("list")}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-[11px] transition-all ${
+                  viewMode === "list"
+                    ? "bg-cyber-cyan/15 text-cyber-cyan shadow-xs"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  className="h-3.5 w-3.5"
+                >
+                  <rect x="1.5" y="2.5" width="13" height="2" rx="0.75" />
+                  <rect x="1.5" y="7" width="13" height="2" rx="0.75" />
+                  <rect x="1.5" y="11.5" width="13" height="2" rx="0.75" />
+                </svg>
+                List
+              </button>
+            </div>
+
+            <label className="flex items-center gap-1.5 font-mono text-[11px] text-ink-muted">
+              <span className="sr-only">Cards per page</span>
+              <select
+                aria-label="Cards per page"
+                value={pageSize}
+                onChange={(e) => handlePageSizeChange(Number(e.target.value))}
+                className="cursor-pointer rounded-lg border border-cyber-indigo/80 bg-surface/80 px-2.5 py-1 font-mono text-[11px] text-ink focus:border-cyber-cyan focus:outline-none"
+              >
+                {pageSizeOptions.map((size) => (
+                  <option key={size} value={size}>
+                    {size} / page
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
 
-        <p className="font-mono text-xs text-ink-muted">
-          {inventory.length} {inventory.length === 1 ? "entry" : "entries"} ·{" "}
-          <span className="text-ink">{totalCopies}</span> total copies
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-ink-muted">
+          <p>
+            {filteredInventory.length > 0 ? (
+              <>
+                Showing{" "}
+                <span className="text-ink">
+                  {showingFrom}–{showingTo}
+                </span>{" "}
+                of <span className="text-ink">{filteredInventory.length}</span>
+                {filteredInventory.length !== inventory.length
+                  ? " matching"
+                  : ""}
+              </>
+            ) : (
+              "Showing 0 entries"
+            )}
+          </p>
+          <p>
+            {inventory.length} {inventory.length === 1 ? "entry" : "entries"} ·{" "}
+            <span className="text-ink">{totalCopies}</span> total copies
+          </p>
+        </div>
       </div>
 
-      {/* Inventory table */}
+      {/* Inventory grid or detail list */}
       {filteredInventory.length === 0 ? (
         <div className="cyber-panel rounded-xl px-6 py-12 text-center">
           <p className="font-mono text-xs tracking-[0.2em] text-cyber-blue uppercase">
@@ -334,10 +559,140 @@ export function CollectionCardsTab({
               : "Try adjusting your search or foil filter."}
           </p>
         </div>
+      ) : viewMode === "grid" ? (
+        <ul
+          aria-label="Owned cards grid"
+          className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+        >
+          {paginatedInventory.map((entry) => {
+            const rowKey = `${entry.cardId}:${entry.isFoil ? "foil" : "normal"}`;
+            const isBusy = busyKey === rowKey;
+            const cardImage =
+              entry.card.imageUriNormal ?? entry.card.imageUriSmall;
+            return (
+              <li
+                key={rowKey}
+                className={`cyber-panel group flex flex-col overflow-hidden rounded-xl transition-all ${
+                  entry.isFoil
+                    ? "border-cyber-yellow/50 hover:border-cyber-yellow/80"
+                    : "hover:border-cyber-cyan/60"
+                }`}
+              >
+                <Link
+                  href={`/cards/${entry.card.cardId}`}
+                  className="relative block aspect-[488/680] w-full overflow-hidden bg-void"
+                >
+                  {cardImage ? (
+                    <Image
+                      src={cardImage}
+                      alt={entry.card.cardName}
+                      fill
+                      sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
+                      className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 border-b border-cyber-indigo/50 bg-void/90 px-3 text-center">
+                      <span className="font-mono text-[10px] tracking-[0.18em] text-cyber-blue uppercase">
+                        {entry.card.cardSet
+                          ? entry.card.cardSet.toUpperCase()
+                          : "MTG"}
+                      </span>
+                      <span className="text-[11px] text-ink-muted/70">
+                        No card art
+                      </span>
+                    </div>
+                  )}
+
+                  {entry.card.cardSet && (
+                    <span className="pointer-events-none absolute top-2 left-2 rounded border border-cyber-indigo/80 bg-void/85 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink uppercase backdrop-blur-xs">
+                      {entry.card.cardSet.toUpperCase()}
+                    </span>
+                  )}
+
+                  {entry.isFoil && (
+                    <span className="pointer-events-none absolute top-2 right-2 rounded border border-cyber-yellow/70 bg-void/85 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyber-yellow uppercase backdrop-blur-xs">
+                      Foil
+                    </span>
+                  )}
+                </Link>
+
+                <div className="flex flex-1 flex-col justify-between gap-2 p-2.5">
+                  <div className="min-w-0">
+                    <Link
+                      href={`/cards/${entry.card.cardId}`}
+                      className="block truncate text-xs font-medium text-ink transition-colors hover:text-cyber-cyan"
+                      title={entry.card.cardName}
+                    >
+                      {entry.card.cardName}
+                    </Link>
+                    <p className="truncate font-mono text-[10px] text-ink-muted">
+                      {entry.card.cardSetName ??
+                        (entry.card.cardSet
+                          ? entry.card.cardSet.toUpperCase()
+                          : "SET")}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1 border-t border-cyber-indigo/40 pt-2">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        aria-label={`Decrease ${entry.card.cardName} quantity`}
+                        onClick={() =>
+                          onUpdateQuantity(
+                            entry.cardId,
+                            entry.quantity - 1,
+                            entry.isFoil
+                          )
+                        }
+                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-cyber-indigo bg-void/80 font-mono text-xs text-ink-muted hover:border-cyber-orange hover:text-cyber-orange disabled:opacity-40"
+                      >
+                        -
+                      </button>
+                      <span className="min-w-6 text-center font-mono text-xs font-semibold text-cyber-cyan">
+                        {entry.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        aria-label={`Increase ${entry.card.cardName} quantity`}
+                        onClick={() =>
+                          onUpdateQuantity(
+                            entry.cardId,
+                            entry.quantity + 1,
+                            entry.isFoil
+                          )
+                        }
+                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-cyber-indigo bg-void/80 font-mono text-xs text-ink-muted hover:border-cyber-cyan hover:text-cyber-cyan disabled:opacity-40"
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      aria-label={`Remove ${entry.card.cardName} from inventory`}
+                      title="Remove from inventory"
+                      onClick={() => onRemoveEntry(entry.cardId, entry.isFoil)}
+                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-cyber-indigo/70 font-mono text-xs text-ink-muted hover:border-cyber-orange/70 hover:text-cyber-orange disabled:opacity-40"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       ) : (
         <div className="cyber-panel overflow-hidden rounded-xl">
-          <ul className="divide-y divide-cyber-indigo/50">
-            {filteredInventory.map((entry) => {
+          <ul
+            aria-label="Owned cards list"
+            className="divide-y divide-cyber-indigo/50"
+          >
+            {paginatedInventory.map((entry) => {
               const rowKey = `${entry.cardId}:${entry.isFoil ? "foil" : "normal"}`;
               const isBusy = busyKey === rowKey;
               return (
@@ -435,6 +790,64 @@ export function CollectionCardsTab({
             })}
           </ul>
         </div>
+      )}
+
+      {/* Pagination controls */}
+      {totalPages > 1 && (
+        <nav
+          aria-label="Collection pagination"
+          className="flex flex-wrap items-center justify-between gap-3 pt-1"
+        >
+          <p className="font-mono text-xs text-ink-muted">
+            Page <span className="text-ink">{safePage}</span> of{" "}
+            <span className="text-ink">{totalPages}</span>
+          </p>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => handlePageChange(safePage - 1)}
+              className="cursor-pointer rounded-md border border-cyber-indigo/80 bg-surface/70 px-2.5 py-1 font-mono text-xs text-ink-muted transition-colors hover:border-cyber-cyan/60 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Previous
+            </button>
+
+            {visiblePageTokens.map((token, idx) =>
+              token === "ellipsis" ? (
+                <span
+                  key={`ellipsis-${idx}`}
+                  className="px-1 font-mono text-xs text-ink-muted"
+                >
+                  …
+                </span>
+              ) : (
+                <button
+                  key={token}
+                  type="button"
+                  aria-current={token === safePage ? "page" : undefined}
+                  onClick={() => handlePageChange(token)}
+                  className={`min-w-7 cursor-pointer rounded-md border px-2 py-1 font-mono text-xs transition-all ${
+                    token === safePage
+                      ? "border-cyber-cyan/70 bg-cyber-cyan/15 font-semibold text-cyber-cyan"
+                      : "border-cyber-indigo/80 bg-surface/70 text-ink-muted hover:border-cyber-cyan/50 hover:text-ink"
+                  }`}
+                >
+                  {token}
+                </button>
+              )
+            )}
+
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => handlePageChange(safePage + 1)}
+              className="cursor-pointer rounded-md border border-cyber-indigo/80 bg-surface/70 px-2.5 py-1 font-mono text-xs text-ink-muted transition-colors hover:border-cyber-cyan/60 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </nav>
       )}
     </div>
   );

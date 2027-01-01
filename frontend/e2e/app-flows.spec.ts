@@ -99,12 +99,39 @@ test.describe("Reliquary Tower E2E Flows", () => {
     await page.getByLabel("Search cards to add to inventory").fill("sol");
     await page.getByRole("button", { name: /sol ring.*cmd/i }).click();
 
-    const inventoryRow = page.getByRole("listitem").filter({ hasText: "Sol Ring" });
+    const inventoryGrid = page.getByRole("list", { name: "Owned cards grid" });
+    await expect(inventoryGrid).toBeVisible();
+    await expect(page.getByRole("button", { name: "Grid" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(
+      page.getByRole("combobox", { name: "Cards per page" })
+    ).toHaveValue("20");
+
+    const inventoryRow = inventoryGrid
+      .getByRole("listitem")
+      .filter({ hasText: "Sol Ring" });
     await expect(inventoryRow.getByText("Foil", { exact: true })).toBeVisible();
     await expect(inventoryRow.getByText("2", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Increase Sol Ring quantity" }).click();
     await expect(inventoryRow.getByText("3", { exact: true })).toBeVisible();
+
+    // Switch to Detail List view (defaults to 25 / page) and verify entry persists
+    await page.getByRole("button", { name: "List" }).click();
+    const inventoryList = page.getByRole("list", { name: "Owned cards list" });
+    await expect(inventoryList).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Cards per page" })
+    ).toHaveValue("25");
+    await expect(
+      inventoryList.getByRole("listitem").filter({ hasText: "Sol Ring" })
+    ).toContainText("3");
+
+    // Switch back to Grid view
+    await page.getByRole("button", { name: "Grid" }).click();
+    await expect(inventoryGrid).toBeVisible();
 
     // Click top-right user badge -> routes directly to /collection?tab=account with Account tab active
     await page.getByRole("link", { name: "cyber_mage" }).click();
