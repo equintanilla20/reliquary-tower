@@ -128,6 +128,8 @@ type Card {
     cardRarity: String
     """Full MTG type line (e.g. `Legendary Creature — Elf Druid`)."""
     cardType: String
+    """Raw Scryfall mana cost notation (e.g. `{2}{U}{U}` or `{1}{R} // {1}{U}` for split/MDFC cards), null for lands."""
+    manaCost: String
     """Converted mana cost / mana value."""
     cmc: Float
     """Comma-separated WUBRG color codes (e.g. `W,U`), or null for colorless cards."""

@@ -25,8 +25,9 @@ import io
 import json
 import os
 import sys
+import time
 import urllib.request
-from typing import Any, BinaryIO, Iterable, Iterator, Optional
+from typing import Any, BinaryIO, Iterable, Iterator, Optional, TextIO
 
 SCRYFALL_BULK_API = "https://api.scryfall.com/bulk-data/default-cards"
 USER_AGENT = "ReliquaryTowerSync/1.0 (https://github.com/equintanilla20/reliquary-tower)"
@@ -54,6 +55,7 @@ CARD_COLUMNS = (
     "collector_number",
     "card_rarity",
     "card_type",
+    "mana_cost",
     "cmc",
     "card_colors",
     "card_color_identity",
@@ -113,6 +115,19 @@ def _extract_card_type(raw: dict[str, Any]) -> Optional[str]:
     return " // ".join(face_types) if face_types else None
 
 
+def _extract_mana_cost(raw: dict[str, Any]) -> Optional[str]:
+    mana_cost = raw.get("mana_cost")
+    if isinstance(mana_cost, str) and mana_cost.strip():
+        return mana_cost.strip()
+    faces = raw.get("card_faces") or []
+    face_costs = [
+        face.get("mana_cost", "").strip()
+        for face in faces
+        if isinstance(face.get("mana_cost"), str) and face.get("mana_cost", "").strip()
+    ]
+    return " // ".join(face_costs) if face_costs else None
+
+
 def _extract_card_text(raw: dict[str, Any]) -> Optional[str]:
     oracle_text = raw.get("oracle_text")
     if oracle_text is not None:
@@ -170,6 +185,7 @@ def parse_card(raw: dict[str, Any]) -> tuple[Any, ...]:
         raw.get("collector_number"),
         raw.get("rarity"),
         _extract_card_type(raw),
+        _extract_mana_cost(raw),
         cmc,
         _extract_colors(raw),
         _join_unique(raw.get("color_identity") or []),
@@ -247,13 +263,137 @@ class _PrefixedBinaryStream(io.RawIOBase):
         return n
 
 
-def iter_cards_from_binary_stream(raw_stream: BinaryIO) -> Iterator[dict[str, Any]]:
+def format_bytes(num_bytes: float) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if abs(num_bytes) < 1024.0 or unit == "GB":
+            return f"{num_bytes:.1f} {unit}" if unit != "B" else f"{int(num_bytes)} B"
+        num_bytes /= 1024.0
+    return f"{num_bytes:.1f} GB"
+
+
+def format_progress_bar(
+    label: str,
+    current: int,
+    total: Optional[int],
+    elapsed_seconds: float,
+    *,
+    unit: str = "bytes",
+    width: int = 28,
+) -> str:
+    """Render a compact single-line terminal progress bar (stdlib-only)."""
+    rate = current / elapsed_seconds if elapsed_seconds > 0 else 0.0
+    if unit == "bytes":
+        current_str = format_bytes(current)
+        total_str = format_bytes(total) if total else None
+        rate_str = f"{format_bytes(rate)}/s"
+    else:
+        current_str = f"{current:,} {unit}"
+        total_str = f"{total:,} {unit}" if total else None
+        rate_str = f"{int(rate):,}/s"
+
+    if total and total > 0:
+        ratio = min(1.0, max(0.0, current / total))
+        filled = int(round(ratio * width))
+        bar = "█" * filled + "░" * (width - filled)
+        pct = ratio * 100.0
+        return f"{label:<11} [{bar}] {pct:5.1f}% | {current_str} / {total_str} | {rate_str}"
+
+    spinner = "|/-\\"[int(elapsed_seconds * 4) % 4]
+    return f"{label:<11} [{spinner}] {current_str} | {rate_str}"
+
+
+class _ProgressReporter:
+    """Throttled single-line progress bar writer targeting stderr."""
+
+    def __init__(
+        self,
+        label: str,
+        total: Optional[int],
+        *,
+        unit: str = "bytes",
+        enabled: bool = True,
+        stream: Optional[TextIO] = None,
+        min_interval: float = 0.1,
+    ) -> None:
+        self.label = label
+        self.total = total
+        self.unit = unit
+        self.enabled = enabled
+        self.stream = stream if stream is not None else sys.stderr
+        self.min_interval = min_interval
+        self.current = 0
+        self.start_time = time.monotonic()
+        self._last_render = 0.0
+        self._rendered = False
+        self._is_tty = bool(getattr(self.stream, "isatty", lambda: False)())
+
+    def update(self, delta: int) -> None:
+        self.current += delta
+        if not self.enabled:
+            return
+        now = time.monotonic()
+        if (now - self._last_render) < self.min_interval:
+            return
+        self._render(now)
+
+    def _render(self, now: float) -> None:
+        self._last_render = now
+        elapsed = now - self.start_time
+        line = format_progress_bar(
+            self.label, self.current, self.total, elapsed, unit=self.unit
+        )
+        if self._is_tty:
+            self.stream.write(f"\r\x1b[K{line}")
+            self.stream.flush()
+            self._rendered = True
+        elif not self._rendered:
+            self.stream.write(f"{line}\n")
+            self.stream.flush()
+            self._rendered = True
+
+    def finish(self) -> None:
+        if not self.enabled:
+            return
+        now = time.monotonic()
+        elapsed = now - self.start_time
+        line = format_progress_bar(
+            self.label, self.current, self.total, elapsed, unit=self.unit
+        )
+        if self._is_tty:
+            self.stream.write(f"\r\x1b[K{line} ({elapsed:.1f}s)\n")
+        else:
+            self.stream.write(f"{line} ({elapsed:.1f}s)\n")
+        self.stream.flush()
+
+
+class _ProgressBinaryStream:
+    """Wraps a binary stream to report bytes read into a _ProgressReporter."""
+
+    def __init__(self, underlying: BinaryIO, reporter: _ProgressReporter) -> None:
+        self._underlying = underlying
+        self._reporter = reporter
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._underlying.read(size)
+        if chunk:
+            self._reporter.update(len(chunk))
+        return chunk
+
+
+def iter_cards_from_binary_stream(
+    raw_stream: BinaryIO,
+    *,
+    progress: Optional[_ProgressReporter] = None,
+) -> Iterator[dict[str, Any]]:
     """Stream Scryfall card objects from JSON array or JSONL, transparently handling gzip."""
-    magic = raw_stream.read(2)
+    source: Any = _ProgressBinaryStream(raw_stream, progress) if progress else raw_stream
+    magic = source.read(2)
     if not magic:
+        if progress:
+            progress.finish()
         return
 
-    replayed = io.BufferedReader(_PrefixedBinaryStream(magic, raw_stream))
+    replayed = io.BufferedReader(_PrefixedBinaryStream(magic, source))
     stream: BinaryIO = gzip.GzipFile(fileobj=replayed, mode="rb") if magic == b"\x1f\x8b" else replayed
 
     text_stream = io.TextIOWrapper(stream, encoding="utf-8")
@@ -265,10 +405,15 @@ def iter_cards_from_binary_stream(raw_stream: BinaryIO) -> Iterator[dict[str, An
             break
 
     if not first_line:
+        if progress:
+            progress.finish()
         return
 
     if first_line.startswith("["):
         rest = text_stream.read()
+        if progress:
+            progress.finish()
+            print("Parsing JSON catalog...", file=sys.stderr, flush=True)
         data = json.loads(first_line + "\n" + rest)
         for item in data:
             yield item
@@ -278,9 +423,11 @@ def iter_cards_from_binary_stream(raw_stream: BinaryIO) -> Iterator[dict[str, An
             stripped = line.strip()
             if stripped:
                 yield json.loads(stripped)
+        if progress:
+            progress.finish()
 
 
-def fetch_scryfall_bulk_cards() -> Iterator[dict[str, Any]]:
+def fetch_scryfall_bulk_cards(*, show_progress: bool = True) -> Iterator[dict[str, Any]]:
     req = urllib.request.Request(SCRYFALL_BULK_API, headers=SCRYFALL_HEADERS)
     with urllib.request.urlopen(req) as resp:
         meta = json.loads(resp.read().decode("utf-8"))
@@ -288,15 +435,26 @@ def fetch_scryfall_bulk_cards() -> Iterator[dict[str, Any]]:
     print(f"Streaming Scryfall bulk data from {download_uri} ...", file=sys.stderr)
     dl_req = urllib.request.Request(download_uri, headers=SCRYFALL_HEADERS)
     with urllib.request.urlopen(dl_req) as resp:
-        yield from iter_cards_from_binary_stream(resp)
+        content_length = resp.headers.get("Content-Length")
+        total_bytes = int(content_length) if content_length and content_length.isdigit() else meta.get("size")
+        reporter = _ProgressReporter("Downloading", total_bytes, unit="bytes", enabled=show_progress)
+        yield from iter_cards_from_binary_stream(resp, progress=reporter)
 
 
-def load_local_cards(file_path: str) -> Iterator[dict[str, Any]]:
+def load_local_cards(file_path: str, *, show_progress: bool = True) -> Iterator[dict[str, Any]]:
+    total_bytes = os.path.getsize(file_path)
+    reporter = _ProgressReporter("Reading", total_bytes, unit="bytes", enabled=show_progress)
     with open(file_path, "rb") as f:
-        yield from iter_cards_from_binary_stream(f)
+        yield from iter_cards_from_binary_stream(f, progress=reporter)
 
 
-def sync_rows_to_postgres(database_url: str, rows: Iterable[tuple[Any, ...]], batch_size: int = 5000) -> int:
+def sync_rows_to_postgres(
+    database_url: str,
+    rows: Iterable[tuple[Any, ...]],
+    batch_size: int = 5000,
+    *,
+    show_progress: bool = True,
+) -> int:
     try:
         import psycopg  # type: ignore[import-not-found]
     except ImportError as exc:
@@ -310,6 +468,7 @@ def sync_rows_to_postgres(database_url: str, rows: Iterable[tuple[Any, ...]], ba
     )
 
     total = 0
+    stage_progress = _ProgressReporter("Staging", None, unit="cards", enabled=show_progress)
     with psycopg.connect(database_url) as conn:
         with conn.cursor() as cur:
             cur.execute("CREATE TEMP TABLE card_staging (LIKE card INCLUDING DEFAULTS) ON COMMIT DROP;")
@@ -324,6 +483,7 @@ def sync_rows_to_postgres(database_url: str, rows: Iterable[tuple[Any, ...]], ba
                 csv_data = rows_to_csv_chunk(current_batch)
                 with cur.copy(copy_sql) as copy:
                     copy.write(csv_data)
+                stage_progress.update(len(current_batch))
 
             for row in rows:
                 batch.append(row)
@@ -332,7 +492,16 @@ def sync_rows_to_postgres(database_url: str, rows: Iterable[tuple[Any, ...]], ba
                     flush(batch)
                     batch.clear()
             flush(batch)
+            stage_progress.finish()
 
+            upsert_start = time.monotonic()
+            if show_progress:
+                print(
+                    f"Upserting {total:,} cards into PostgreSQL...",
+                    end=" ",
+                    file=sys.stderr,
+                    flush=True,
+                )
             cur.execute(
                 f"""
                 INSERT INTO card ({columns_sql})
@@ -341,6 +510,8 @@ def sync_rows_to_postgres(database_url: str, rows: Iterable[tuple[Any, ...]], ba
                     {update_assignments};
                 """
             )
+            if show_progress:
+                print(f"done ({time.monotonic() - upsert_start:.1f}s)", file=sys.stderr, flush=True)
         conn.commit()
     return total
 
@@ -362,16 +533,22 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--include-tokens", action="store_true", help="Include tokens, emblems, and art series")
     parser.add_argument("--include-digital", action="store_true", help="Include digital-only printings (Arena/MTGO)")
     parser.add_argument("--dry-run", action="store_true", help="Parse and count cards without writing to PostgreSQL")
+    parser.add_argument("--no-progress", action="store_true", help="Disable terminal progress output")
     return parser
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = build_arg_parser().parse_args(argv)
+    show_progress = not args.no_progress
     allowed_sets = (
         {s.strip().lower() for s in args.sets.split(",") if s.strip()} if args.sets else None
     )
 
-    raw_cards = fetch_scryfall_bulk_cards() if args.fetch else load_local_cards(args.file)
+    raw_cards = (
+        fetch_scryfall_bulk_cards(show_progress=show_progress)
+        if args.fetch
+        else load_local_cards(args.file, show_progress=show_progress)
+    )
     parsed = iter_parsed_cards(
         raw_cards,
         allowed_sets=allowed_sets,
@@ -384,7 +561,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"Dry run complete: {count} cards ready for sync.")
         return 0
 
-    synced = sync_rows_to_postgres(args.database_url, parsed)
+    synced = sync_rows_to_postgres(args.database_url, parsed, show_progress=show_progress)
     print(f"Synced {synced} cards into PostgreSQL.")
     return 0
 

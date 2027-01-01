@@ -21,6 +21,7 @@ const CATALOG: Card[] = [
     cardName: "Giada, Font of Hope",
     cardRarity: "rare",
     cardType: "Legendary Creature — Angel",
+    manaCost: "{1}{W}",
     cmc: 2,
     cardColors: "W",
     cardColorIdentity: "W",
@@ -48,6 +49,7 @@ const CATALOG: Card[] = [
     cardName: "Lyra Dawnbringer",
     cardRarity: "mythic",
     cardType: "Legendary Creature — Angel",
+    manaCost: "{3}{W}{W}",
     cmc: 5,
     cardColors: "W",
     cardColorIdentity: "W",
@@ -74,6 +76,7 @@ const CATALOG: Card[] = [
     cardName: "Sol Ring",
     cardRarity: "uncommon",
     cardType: "Artifact",
+    manaCost: "{1}",
     cmc: 1,
     cardColors: null,
     cardColorIdentity: null,
@@ -100,6 +103,7 @@ const CATALOG: Card[] = [
     cardName: "Sol Ring",
     cardRarity: "uncommon",
     cardType: "Artifact",
+    manaCost: "{1}",
     cmc: 1,
     cardColors: null,
     cardColorIdentity: null,
@@ -126,6 +130,7 @@ const CATALOG: Card[] = [
     cardName: "Plains",
     cardRarity: "common",
     cardType: "Basic Land — Plains",
+    manaCost: null,
     cmc: 0,
     cardColors: null,
     cardColorIdentity: "W",
@@ -151,6 +156,7 @@ const CATALOG: Card[] = [
     cardName: "Crash Through",
     cardRarity: "common",
     cardType: "Sorcery",
+    manaCost: "{R}",
     cmc: 1,
     cardColors: "R",
     cardColorIdentity: "R",
@@ -280,6 +286,13 @@ export class MockReliquaryBackend {
         status: 200,
         contentType: "image/svg+xml",
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="#383e65"/></svg>',
+      })
+    );
+    await target.route("https://svgs.scryfall.io/**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="9" fill="#73fffe"/></svg>',
       })
     );
   }

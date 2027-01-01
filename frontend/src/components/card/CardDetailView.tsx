@@ -13,6 +13,7 @@ import type { BrowserDeck } from "@/lib/discovery-queries";
 import { parseColorCodes } from "@/lib/deck-helpers";
 import { ApiError, graphqlRequest } from "@/lib/graphql-client";
 import { DeckCardTile } from "@/components/DeckCardTile";
+import { ManaCost } from "@/components/ManaCost";
 import { ManaPips } from "@/components/ManaPips";
 import { CardQuickActions } from "@/components/card/CardQuickActions";
 
@@ -243,7 +244,11 @@ export function CardDetailView({ cardId }: CardDetailViewProps) {
                 )}
               </div>
 
-              <ManaPips colors={identity} size="md" />
+              {card.manaCost ? (
+                <ManaCost manaCost={card.manaCost} size="md" />
+              ) : (
+                <ManaPips colors={identity} size="md" />
+              )}
             </div>
 
             {card.cardText && (

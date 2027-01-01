@@ -538,8 +538,8 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
         />
       )}
 
-      {/* Main Content Grid: Card Breakdown by Type + Analytics Sidebar */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      {/* Main Content Grid: Card Breakdown by Type + Sticky Analytics Sidebar */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <DeckCardGroups
             deckFormat={deck.format}
@@ -555,7 +555,7 @@ export function DeckDetailView({ deckId }: DeckDetailViewProps) {
           />
         </div>
 
-        <div className="lg:col-span-4">
+        <div className="lg:sticky lg:top-20 lg:col-span-4 lg:self-start">
           <DeckAnalyticsSidebar
             previewCard={previewCard}
             validation={validation}

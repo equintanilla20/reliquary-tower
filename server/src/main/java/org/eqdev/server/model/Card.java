@@ -44,6 +44,9 @@ public class Card {
     @Column(name = "card_type")
     private String cardType;
 
+    @Column(name = "mana_cost")
+    private String manaCost;
+
     @Column(name = "cmc")
     private Double cmc;
 
@@ -138,6 +141,7 @@ public class Card {
     public String getCollectorNumber() { return collectorNumber; }
     public String getCardRarity() { return cardRarity; }
     public String getCardType() { return cardType; }
+    public String getManaCost() { return manaCost; }
     public Double getCmc() { return cmc; }
     public String getCardColors() { return cardColors; }
     public String getCardColorIdentity() { return cardColorIdentity; }
@@ -174,6 +178,7 @@ public class Card {
     public void setCollectorNumber(String collectorNumber) { this.collectorNumber = collectorNumber; }
     public void setCardRarity(String cardRarity) { this.cardRarity = cardRarity; }
     public void setCardType(String cardType) { this.cardType = cardType; }
+    public void setManaCost(String manaCost) { this.manaCost = manaCost; }
     public void setCmc(Double cmc) { this.cmc = cmc; }
     public void setCardColors(String cardColors) { this.cardColors = cardColors; }
     public void setCardColorIdentity(String cardColorIdentity) { this.cardColorIdentity = cardColorIdentity; }

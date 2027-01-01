@@ -63,7 +63,7 @@ class CardGraphQLControllerTest {
     @Test
     void cardByCardId_ShouldReturnCard() {
         CardResponse bolt = new CardResponse(
-            42L, null, "Lightning Bolt", "common", "Instant", 1.0,
+            42L, null, "Lightning Bolt", null, "161", "common", "Instant", "{R}", 1.0,
             "R", "R", "lea", "Alpha", null, "Deal 3 damage to any target.",
             List.of(), "Christopher Rush", null, null, null, null, null, null
         );
@@ -74,12 +74,14 @@ class CardGraphQLControllerTest {
                     cardByCardId(cardId: "42") {
                         cardId
                         cardName
+                        manaCost
                         cardSet
                     }
                 }
                 """)
             .execute()
             .path("cardByCardId.cardName").entity(String.class).isEqualTo("Lightning Bolt")
+            .path("cardByCardId.manaCost").entity(String.class).isEqualTo("{R}")
             .path("cardByCardId.cardSet").entity(String.class).isEqualTo("lea");
     }
 
